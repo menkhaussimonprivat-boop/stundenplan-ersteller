@@ -120,7 +120,7 @@ export function Backlog({ model, pmap, selectedUnitId, draggingUnitId, onSelect,
         {groups.length === 0 && (
           <div className={`callout small ${model.units.length === 0 ? '' : 'callout--ok'}`}>
             {model.units.length === 0
-              ? 'Noch keine Lerngruppen. Sie entstehen aus Klassen und Stundentafel (Stammdaten → Stundentafel → „Klassenkurse anlegen“) oder unter Lerngruppen & Schienen.'
+              ? 'Noch keine Lerngruppen. Sie entstehen aus Klassen und Stundentafel (Stammdaten → Stundentafel → „Kurse anlegen“) oder unter Lerngruppen & Schienen.'
               : total === 0
                 ? 'Alle Stunden sind im Plan. Platzierte Stunden können hierher zurückgezogen werden.'
                 : 'Kein Treffer für diese Filter.'}

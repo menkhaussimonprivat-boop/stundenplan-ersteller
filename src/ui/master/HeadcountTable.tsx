@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useState } from 'react';
 import { EyeOff } from 'lucide-react';
 import { useStore } from '../../store/store';
-import type { BaseClass, ClassHeadcount } from '../../domain/types';
+import { TRACK_KEY, type BaseClass, type ClassHeadcount } from '../../domain/types';
 import { countList, isSummary, toList, toSummary } from '../../domain/headcount';
 import { ConfirmDialog, EmptyState, NumberInput, classSort, useToast } from '../common';
 import { CalcTh } from '../kinds';
@@ -16,6 +16,7 @@ export function HeadcountTable() {
   const [ask, setAsk] = useState<{ to: 'summary' | 'list'; classes: BaseClass[] } | null>(null);
   const classes = useMemo(() => [...data.classes].sort(classSort), [data.classes]);
   const heads = useMemo(() => new Map(data.classes.map((c) => [c.id, c.headcount ?? countList(data, c.id)])), [data]);
+  const attributeDefs = data.attributeDefs.filter((a) => a.key !== TRACK_KEY); // Zweige stehen bei der Stundentafel
   const listClasses = classes.filter((c) => !isSummary(c));
   const names = (list: BaseClass[]) => data.students.filter((s) => list.some((c) => c.id === s.classId)).length;
 
@@ -61,14 +62,14 @@ export function HeadcountTable() {
               <th rowSpan={2}>Klasse</th>
               <th rowSpan={2}>Erfassung</th>
               <th rowSpan={2} className="num">Schüler gesamt</th>
-              {data.attributeDefs.map((a) => (
+              {attributeDefs.map((a) => (
                 <th key={a.key} className="group-start" colSpan={a.options.length + 1}>
                   davon {a.label}
                 </th>
               ))}
             </tr>
             <tr>
-              {data.attributeDefs.map((a) => (
+              {attributeDefs.map((a) => (
                 <Fragment key={a.key}>
                   {a.options.map((o, i) => (
                     <th key={o} className={`num ${i === 0 ? 'group-start' : ''}`}>{o}</th>
@@ -94,7 +95,7 @@ export function HeadcountTable() {
                   <td className={`num ${summary ? '' : 'calc'}`}>
                     {summary ? <NumberInput value={h.total} min={0} max={99} onCommit={(v) => setHead(c, { ...h, total: Math.round(v) })} style={{ width: 60 }} aria-label={`${c.name}: Schüler gesamt`} /> : h.total}
                   </td>
-                  {data.attributeDefs.map((a) => {
+                  {attributeDefs.map((a) => {
                     const r = rest(h, a.key, a.options);
                     return (
                       <Fragment key={a.key}>
@@ -125,7 +126,7 @@ export function HeadcountTable() {
               <td className="calc"><b>Schule</b></td>
               <td className="calc" />
               <td className="calc num"><b>{classes.reduce((n, c) => n + heads.get(c.id)!.total, 0)}</b></td>
-              {data.attributeDefs.map((a) => (
+              {attributeDefs.map((a) => (
                 <Fragment key={a.key}>
                   {a.options.map((o, i) => (
                     <td key={o} className={`calc num ${i === 0 ? 'group-start' : ''}`}>{classes.reduce((n, c) => n + (heads.get(c.id)!.counts[a.key]?.[o] ?? 0), 0)}</td>

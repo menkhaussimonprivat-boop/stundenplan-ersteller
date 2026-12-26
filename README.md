@@ -42,6 +42,8 @@ leeren Feldern.
 | --- | --- |
 | **A Stammdaten** | Zeitraster-Konfigurator (Tage, Stunden, Pausen, Nachmittag), Fächer mit Raumtyp/Doppelstunden/Hauptfach/Organisation, Lehrkräfte mit Deputat, Lehrbefähigung und Wochen-Matrix (verfügbar / Wunschfrei / gesperrt), Raum-Katalog mit Typen, Kapazität, Standort und teilbaren Hallen, Klassen mit Stammraum, Schüler mit Attributen und CSV-Import, Stundentafel je Jahrgang mit Soll/Ist-Abgleich |
 | **Schüler ohne Namen** | Je Klasse wählbar: Namensliste oder nur Zahlen (Schüler gesamt, davon weiblich, evangelisch, …). Beides ist mischbar, eine vorhandene Liste lässt sich in Zahlen umwandeln; die Namen werden dabei gelöscht |
+| **Zweige** | Je Jahrgang eigene Spalten in der Stundentafel (z. B. sprachlich, naturwissenschaftlich, Englisch als 1. oder 2. Fremdsprache); eingetragen werden nur Abweichungen. Jede Klasse bekommt einen Zweig oder ist gemischt, dann mit Schülerzahl je Zweig. Daraus entstehen die Kurse, in gemischten Klassen als Schiene |
+| **Wahlfächer** | Eigene Liste mit Wochenstunden, Jahrgängen, Teilnehmerzahl und Lehrkraft. Sie zählen nicht zum Soll und liegen nie gleichzeitig mit Pflichtunterricht der Teilnehmer |
 | **B Kurssystem** | Klassenkurse automatisch aus der Stundentafel anlegen (inkl. Lehrkraft-Zuweisung nach Deputat), Teilgruppen regelbasiert nach Attributen klassenübergreifend zuweisen, Schienen koppeln, Vollständigkeits-Check (Schüler ohne Gruppe, Doppelmitgliedschaft, ungleiche Stunden) |
 | **C Planungs-Board** | Perspektiven Klasse / Lehrkraft / Raum / Schüler, verlinkte Nebenansichten (Lehrer- und Raumplan der gewählten Stunde), Backlog mit Filtern, Drag & Drop mit Ampel-Einfärbung und Begründung (grün / gelb / rot), Ringtausch-Assistent mit 2er- und 3er-Ketten, Fixieren, erzwungene Platzierung mit Warnflagge (⌥ Alt beim Ablegen), Undo/Redo (100 Schritte), Prüfungs-Panel mit allen Verstößen |
 | **D Solver** | Konstruktionsheuristik + Late-Acceptance-Suche im Web Worker, Fortschritt live, Abbrechen mit bester Lösung, Teil- oder Vollautomatik, Ergebnis als neues Szenario oder in den Entwurf übernehmen; Szenarien vergleichen und live schalten |
@@ -60,10 +62,11 @@ unter *Einstellungen*) sind in `src/domain/validate.ts` (Board, Prüfung, Tausch
   Unter-/Mittelstufe
 - SC-01 Springstunden · SC-02 Fach mehrfach am Tag · SC-03 Tageshöchstlast · SC-04
   Hauptfächer vormittags · SC-05 freier Tag bei Teilzeit · Wunschfrei · Doppelstunde über
-  der Mittagspause · Hohlstunden in der Oberstufe
+  der Mittagspause · SC-07 Hohlstunden in der Oberstufe und Wartezeit vor einem Wahlfach
 
 HC-06 ist konstruktiv gelöst: eine Schiene ist im Board und im Solver *eine* Einheit, die
-alle gekoppelten Gruppen gleichzeitig enthält. HC-07 wird beim manuellen Ziehen gelb
+alle gekoppelten Gruppen gleichzeitig enthält. Haben die Gruppen unterschiedlich viele
+Stunden, enthält jede Einheit nur die Gruppen, die dann noch Unterricht haben. HC-07 wird beim manuellen Ziehen gelb
 angezeigt, solange die Lücke noch mit unverteilten Stunden der Klasse geschlossen werden
 kann, und rot, sobald nichts mehr übrig ist; in der Prüfung und beim Live-Schalten zählt
 eine offene Hohlstunde immer als harter Verstoß.
@@ -94,6 +97,11 @@ nur Teile einer Klasse betreffen, an den Rand des Tages legt.
 Klasse (`classCounts`, `domain/headcount.ts`). Weil unbekannt ist, wer welche Kurse kombiniert, bildet das Modell ein
 Profil je möglicher Kombination: Gruppen einer Schiene oder derselben Fachfamilie sind Alternativen, alle anderen
 Kurse könnten sich überschneiden und werden nie gleichzeitig geplant. Board, Prüfung und Solver nutzen dieselben Profile.
+
+**Zweige.** Zweige sind die Werte des Merkmals `zweig` (`domain/tracks.ts`), die Abweichungen stehen in
+`Curriculum.trackHours`, der Zweig einer Klasse in `BaseClass.track` oder bei gemischten Klassen je Schüler bzw. in
+`headcount`. `planCourses` vergleicht Stundentafel und vorhandene Kurse und liefert, was anzulegen, zu ändern und zu
+entfernen ist. Kurse desselben Zweigs laufen in der Schiene nacheinander, die der anderen Zweige gleichzeitig.
 
 **Eingabe oder berechnet.** `ui/kinds.tsx` kennzeichnet überall gleich: Eingabe, Vorschlag (änderbar), berechnet.
 Berechnete Spalten bekommen `CalcTh` und die Zellklasse `calc`.
@@ -127,6 +135,8 @@ Verschlüsselung ruhender Daten und ein echtes Login zu ergänzen.
 - **GPU001** deckt die wichtigsten Spalten ab (U-Nr, Wochenstunden, Klasse, Lehrer,
   Fach, Fachraum, Stammraum). Weitere Untis-Dateien (Klassen, Lehrer, Räume) sind nach
   demselben Muster in `domain/exports.ts` ergänzbar.
+- **Oberstufe (Jahrgang 12 und 13).** Die Kurswahl je Schüler ist noch nicht abgebildet. Zweige und Wahlfächer decken die
+  Jahrgänge ab, in denen Schüler gruppenweise unterschiedliche Stunden haben.
 - **Teilgruppen ohne Schüler und ohne Anzahl** werden nicht gegen Schüler-Kollisionen geprüft.
 - **Klassen mit reinen Zahlen** haben keine Pläne für einzelne Schüler, und der Solver plant dort etwas
   vorsichtiger als mit Namensliste.

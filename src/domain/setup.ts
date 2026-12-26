@@ -4,12 +4,13 @@
 import type { PlanModel } from './model';
 import { checkCurriculum, checkBands } from './checks';
 import { classSize, isSummary, restCount } from './headcount';
+import { planCourses, trackMissing } from './tracks';
 
 export const DEMO_SCHOOL_NAME = 'Gymnasium am Stadtpark';
 
 export type StepPhase = 'input' | 'generate' | 'calc';
 export type StepTarget =
-  | { page: 'master'; tab: 'zeitraster' | 'faecher' | 'lehrkraefte' | 'raeume' | 'klassen' | 'schueler' | 'stundentafel' }
+  | { page: 'master'; tab: 'zeitraster' | 'faecher' | 'lehrkraefte' | 'raeume' | 'klassen' | 'schueler' | 'stundentafel' | 'wahlfaecher' }
   | { page: 'groups'; tab: 'gruppen' | 'teilgruppen' | 'schienen' }
   | { page: 'solver' };
 
@@ -76,36 +77,45 @@ export function setupSteps(model: PlanModel, placedUnits: number): SetupStep[] {
   });
   const grades = [...new Set(d.classes.map((c) => c.grade))].sort((a, b) => a - b);
   const filled = (grade: number) => Object.values(d.curricula.find((c) => c.grade === grade)?.hours ?? {}).some((h) => h > 0);
+  const noTrack = d.classes.filter((c) => trackMissing(d, c));
   const missingGrades = grades.filter((g) => !filled(g));
   steps.push({
     id: 'stundentafel', phase: 'input', title: 'Stundentafel', target: { page: 'master', tab: 'stundentafel' },
-    input: 'Wochenstunden je Fach und Jahrgang.',
+    input: 'Wochenstunden je Fach und Jahrgang. Gibt es Zweige, auch die Abweichungen je Zweig und den Zweig jeder Klasse.',
     output: 'Welche Kurse jede Klasse braucht und was noch fehlt.',
     ...progress(grades.length, grades.length - missingGrades.length, 'erst Klassen anlegen', count(grades.length, 'Jahrgang ausgefüllt', 'Jahrgänge ausgefüllt'), `Jahrgang ${missingGrades.join(', ')} fehlt`),
+    ...(noTrack.length && !missingGrades.length ? { state: 'partial' as const, status: `Zweig fehlt: ${noTrack.map((c) => c.name).join(', ')}` } : {}),
+  });
+  const electives = d.groups.filter((g) => g.elective);
+  const openElectives = electives.filter((g) => !model.groupSize.get(g.id) || !model.groupClasses.get(g.id)?.length || !g.teacherIds.length).length;
+  steps.push({
+    id: 'wahlfaecher', phase: 'input', title: 'Wahlfächer', target: { page: 'master', tab: 'wahlfaecher' },
+    input: 'Freiwillige Kurse wie Chor oder Theater: Stunden, Jahrgänge, Teilnehmerzahl und Lehrkraft.',
+    output: 'Einen Termin außerhalb des Pflichtunterrichts der beteiligten Klassen.',
+    ...(electives.length === 0
+      ? { state: 'optional' as const, status: 'freiwillig, noch keine' }
+      : openElectives
+        ? { state: 'partial' as const, status: `${openElectives} von ${electives.length} unvollständig` }
+        : { state: 'done' as const, status: count(electives.length, 'Wahlfach', 'Wahlfächer') }),
   });
 
   // Ab hier legt die App an, die Schulleitung prüft und ändert.
   const subjects = new Map(d.subjects.map((s) => [s.id, s]));
-  let need = 0;
-  let have = 0;
-  for (const c of d.classes) {
-    for (const [sid, h] of Object.entries(d.curricula.find((x) => x.grade === c.grade)?.hours ?? {})) {
-      if (h <= 0 || subjects.get(sid)?.groupMode !== 'class') continue;
-      need++;
-      if (d.groups.some((g) => g.classId === c.id && g.subjectId === sid)) have++;
-    }
-  }
+  const plan = planCourses(d);
+  const need = plan.total;
+  const have = need - plan.added.length;
+  const outdated = plan.changed.length + plan.removed.length;
   const noTeacher = d.groups.filter((g) => !g.teacherIds.length).length;
   steps.push({
-    id: 'kurse', phase: 'generate', title: 'Klassenkurse anlegen', target: { page: 'master', tab: 'stundentafel' },
+    id: 'kurse', phase: 'generate', title: 'Kurse anlegen', target: { page: 'master', tab: 'stundentafel' },
     input: 'In der Stundentafel auf „Anlegen + Lehrkräfte zuweisen“ klicken.',
-    output: 'Alle Klassenkurse mit passender Lehrkraft. Unter „Lerngruppen“ kannst du jede Zuweisung ändern.',
+    output: 'Alle Klassenkurse und Zweigkurse mit passender Lehrkraft. Unter „Lerngruppen“ kannst du jede Zuweisung ändern.',
     ...(need === 0
       ? { state: 'open' as const, status: 'braucht zuerst die Stundentafel' }
       : have === 0
         ? { state: 'open' as const, status: `${need} Kurse anzulegen` }
-        : have < need || noTeacher
-          ? { state: 'partial' as const, status: have < need ? `${have} von ${need} Kursen angelegt` : `${count(noTeacher, 'Gruppe', 'Gruppen')} ohne Lehrkraft` }
+        : have < need || outdated || noTeacher
+          ? { state: 'partial' as const, status: have < need ? `${have} von ${need} Kursen angelegt` : outdated ? `${count(outdated, 'Kurs passt', 'Kurse passen')} nicht mehr zu den Zweigen` : `${count(noTeacher, 'Gruppe', 'Gruppen')} ohne Lehrkraft` }
           : { state: 'done' as const, status: `${have} Kurse angelegt` }),
   });
   const families = new Set<string>();
@@ -113,7 +123,7 @@ export function setupSteps(model: PlanModel, placedUnits: number): SetupStep[] {
   const usesSubgroups = d.curricula.some((c) => Object.entries(c.hours).some(([sid, h]) => h > 0 && subjects.get(sid)?.groupMode === 'subgroup'));
   const bandChecks = checkBands(model);
   const free = bandChecks.reduce((n, b) => n + b.unassigned.reduce((m, u) => m + u.count, 0), 0);
-  const bandProblems = bandChecks.filter((b) => b.over.length || b.double.length || b.hoursMismatch).length;
+  const bandProblems = bandChecks.filter((b) => b.over.length || b.double.length).length;
   steps.push({
     id: 'teilgruppen', phase: 'generate', title: 'Teilgruppen und Schienen', target: { page: 'groups', tab: 'teilgruppen' },
     input: 'Für Religion, Fremdsprachen usw.: Merkmal wählen, Gruppe bilden, gleichzeitige Gruppen als Schiene koppeln.',
@@ -121,10 +131,10 @@ export function setupSteps(model: PlanModel, placedUnits: number): SetupStep[] {
     ...(!usesSubgroups
       ? { state: 'optional' as const, status: 'nicht nötig, solange kein Fach „Teilgruppen“ nutzt' }
       : families.size
-        ? { state: d.groups.some((g) => !g.classId) ? ('partial' as const) : ('open' as const), status: `offen: ${[...families].join(', ')}` }
+        ? { state: d.groups.some((g) => !g.classId && !g.elective) ? ('partial' as const) : ('open' as const), status: `offen: ${[...families].join(', ')}` }
         : bandProblems
           ? { state: 'partial' as const, status: `${count(bandProblems, 'Schiene', 'Schienen')} prüfen` }
-          : { state: 'done' as const, status: `${count(d.groups.filter((g) => !g.classId).length, 'Teilgruppe', 'Teilgruppen')}, ${count(d.bands.length, 'Schiene', 'Schienen')}${free ? `, ${free}× ohne Gruppe` : ''}` }),
+          : { state: 'done' as const, status: `${count(d.groups.filter((g) => !g.classId && !g.elective).length, 'Teilgruppe', 'Teilgruppen')}, ${count(d.bands.length, 'Schiene', 'Schienen')}${free ? `, ${free}× ohne Gruppe` : ''}` }),
   });
   steps.push({
     id: 'plan', phase: 'calc', title: 'Stundenplan berechnen', target: { page: 'solver' },

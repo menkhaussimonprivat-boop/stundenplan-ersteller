@@ -4,7 +4,7 @@
 // plus Wunschfrei/Doppelstunde-über-Mittag entsprechen domain/validate.ts.
 
 import type { ID, Placement, SchoolData, SoftWeights } from '../domain/types';
-import { buildModel } from '../domain/model';
+import { buildModel, isStrict } from '../domain/model';
 
 export interface SolverOptions {
   timeLimitMs: number;
@@ -93,7 +93,7 @@ export async function solve(data: SchoolData, existing: Placement[], options: So
   const pLower = new Uint8Array(PN);
   const pMax = new Int16Array(PN);
   profiles.forEach((p, i) => {
-    pLower[i] = p.grade <= settings.lowerGradesUpTo ? 1 : 0;
+    pLower[i] = isStrict(model, p) ? 1 : 0;
     pMax[i] = pLower[i] ? settings.maxDailyLower : settings.maxDailyUpper;
   });
 
@@ -111,7 +111,7 @@ export async function solve(data: SchoolData, existing: Placement[], options: So
   const homeRooms = new Set(data.classes.map((c) => c.roomId).filter(Boolean));
   groups.forEach((g, i) => {
     const subject = model.subjectById.get(g.subjectId);
-    gCore[i] = subject?.core ? 1 : 0;
+    gCore[i] = subject?.core && !g.elective ? 1 : 0;
     const type = subject?.roomType ?? 'standard';
     const size = model.groupSize.get(g.id) ?? 0;
     const fits = (rid?: ID) => {

@@ -100,7 +100,7 @@ describe('Sammelangaben', () => {
 describe('Einrichtung', () => {
   it('zeigt die Beispielschule als vollständig und eine leere Schule als offen', () => {
     const model = buildModel(demo);
-    expect(setupSteps(model, model.units.length).every((s) => s.state === 'done')).toBe(true);
+    expect(setupSteps(model, model.units.length).filter((s) => s.id !== 'wahlfaecher').every((s) => s.state === 'done')).toBe(true);
     const empty = setupSteps(buildModel(emptySchool()), 0);
     expect(empty.find((s) => s.id === 'faecher')!.state).toBe('open');
     expect(empty.find((s) => s.id === 'plan')!.state).toBe('open');

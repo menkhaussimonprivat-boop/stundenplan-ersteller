@@ -1450,3 +1450,13 @@ input[type='range'] {
     grid-row: 1 / span 2;
   }
 }
+
+/* ---------- Zweige ---------- */
+.table th.th--track {
+  max-width: 88px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.table .input::placeholder {
+  color: var(--fg-faint);
+}

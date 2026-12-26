@@ -3,6 +3,10 @@
 // je Klasse eine Anzahl (`classCounts`) statt einzelner Schüler (`studentIds`).
 
 import type { BaseClass, ClassHeadcount, ID, SchoolData, TeachingGroup } from './types';
+import { TRACK_KEY } from './types';
+
+/** Gruppen mit gleichem Schlüssel laufen in einer Schiene nacheinander (Kurse eines Zweigs), alle anderen gleichzeitig. */
+export const laneKey = (g: TeachingGroup): string => (g.track ? `${g.track.name}|${g.track.part}` : g.id);
 
 export const isSummary = (c?: BaseClass): c is BaseClass & { headcount: ClassHeadcount } => !!c?.headcount;
 
@@ -15,6 +19,8 @@ export function classSize(data: SchoolData, cls: BaseClass): number {
 
 /** Anzahl je Merkmalswert – eingetragen (Sammelangabe) oder aus der Namensliste gezählt. */
 export function valueCount(data: SchoolData, cls: BaseClass, attribute: string, value: string): number {
+  // Zweig der ganzen Klasse: gilt für alle, ohne dass er je Schüler eingetragen ist
+  if (attribute === TRACK_KEY && cls.track !== undefined) return cls.track === value ? classSize(data, cls) : 0;
   if (isSummary(cls)) return cls.headcount.counts[attribute]?.[value] ?? 0;
   return data.students.reduce((n, s) => n + Number(s.classId === cls.id && s.attributes[attribute] === value), 0);
 }
@@ -149,19 +155,27 @@ export function possibleCombinations(data: SchoolData, cls: BaseClass): ID[][] {
   const total = cls.headcount?.total ?? 0;
   const family = new Map(data.subjects.map((s) => [s.id, s.family ?? s.id]));
   const bandOf = new Map(data.bands.flatMap((b) => b.groupIds.map((g) => [g, b.id] as const)));
-  const sets = new Map<string, { options: ID[][]; sum: number }>();
+  // Wahl → Möglichkeiten → Gruppen und Schülerzahl
+  const sets = new Map<string, Map<string, { ids: ID[]; n: number }>>();
   for (const g of data.groups) {
-    const n = g.classId ? 0 : (g.classCounts?.[cls.id] ?? 0);
+    const n = g.classId || g.elective ? 0 : (g.classCounts?.[cls.id] ?? 0);
     if (n <= 0) continue;
     const band = bandOf.get(g.id);
-    const key = band ? `b:${band}` : `f:${family.get(g.subjectId) ?? g.subjectId}`;
+    const key = g.track ? 'z' : band ? `b:${band}` : `f:${family.get(g.subjectId) ?? g.subjectId}`;
+    // Ein Zweig besucht alle seine Kurse; in einer Schiene zählen gleich lange Gruppen als eine Möglichkeit.
+    const option = g.track ? laneKey(g) : band ? `${g.weeklyHours}` : g.id;
     let set = sets.get(key);
-    if (!set) sets.set(key, (set = { options: [], sum: 0 }));
-    set.sum += n;
-    if (band && set.options.length) set.options[0].push(g.id);
-    else set.options.push([g.id]);
+    if (!set) sets.set(key, (set = new Map()));
+    const entry = set.get(option) ?? { ids: [], n: 0 };
+    entry.ids.push(g.id);
+    entry.n = g.track ? Math.max(entry.n, n) : entry.n + n;
+    set.set(option, entry);
   }
-  const choices = [...sets.values()].map((s) => (s.sum < total ? [...s.options, []] : s.options));
+  const choices = [...sets.values()].map((set) => {
+    const options = [...set.values()];
+    const ids = options.map((o) => o.ids);
+    return options.reduce((n, o) => n + o.n, 0) < total ? [...ids, []] : ids;
+  });
   const size = choices.reduce((n, c) => n * c.length, 1);
   if (size <= 48) return choices.reduce<ID[][]>((acc, opts) => acc.flatMap((a) => opts.map((o) => [...a, ...o])), [[]]);
   // Sehr viele Wahlkurse: jedes Paar von Möglichkeiten genügt, um Überschneidungen zu erkennen.

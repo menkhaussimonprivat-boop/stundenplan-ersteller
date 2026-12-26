@@ -6,7 +6,7 @@
 import type { ID, Placement } from './types';
 import { DAY_NAMES, slotKey } from './types';
 import type { PlanModel } from './model';
-import { fmtSlot, isPartTime, unitLabel } from './model';
+import { fmtSlot, isPartTime, isStrict, unitLabel } from './model';
 import type { LessonUnit } from './units';
 
 export type Level = 'hard' | 'soft';
@@ -244,7 +244,8 @@ export function evaluateSlot(
   // --- Schüler/Profile: HC-02, HC-07, SC-03
   const profileIdxs = model.unitProfiles.get(unit.id) ?? [];
   const clashClasses = new Set<ID>();
-  const gapClasses = new Map<ID, number>();
+  const gapClasses = new Map<ID, number>(); // Unter-/Mittelstufe
+  const waitClasses = new Map<ID, number>(); // Oberstufe oder Wahlfach
   const loadClasses = new Map<ID, number>();
   const newPeriods = keys.map((k) => Number(k.split('-')[1]));
   for (const pi of profileIdxs) {
@@ -256,8 +257,10 @@ export function evaluateSlot(
     const before = periodsOnDay(slots, day, P);
     const after = [...new Set([...before, ...newPeriods])].sort((a, b) => a - b);
     const addedGaps = countGaps(after) - countGaps(before);
-    if (addedGaps > 0) gapClasses.set(profile.classId, Math.max(gapClasses.get(profile.classId) ?? 0, addedGaps));
-    const max = profile.grade <= settings.lowerGradesUpTo ? settings.maxDailyLower : settings.maxDailyUpper;
+    const strict = isStrict(model, profile);
+    const target = strict ? gapClasses : waitClasses;
+    if (addedGaps > 0) target.set(profile.classId, Math.max(target.get(profile.classId) ?? 0, addedGaps));
+    const max = strict ? settings.maxDailyLower : settings.maxDailyUpper;
     if (after.length > max) loadClasses.set(profile.classId, Math.max(loadClasses.get(profile.classId) ?? 0, after.length));
   }
   for (const cid of clashClasses) {
@@ -279,20 +282,21 @@ export function evaluateSlot(
   }
   for (const [cid, gaps] of gapClasses) {
     const cls = model.classById.get(cid);
+    const remaining = opts.remainingByClass?.get(cid);
+    const closable = remaining === undefined || remaining > 0;
+    reasons.push({
+      level: closable ? 'soft' : 'hard',
+      rule: 'HC-07',
+      text: closable
+        ? `Erzeugt ${gaps === 1 ? 'eine Hohlstunde' : `${gaps} Hohlstunden`} für Klasse ${cls?.name} – muss noch geschlossen werden (HC-07)`
+        : `Erzeugt ${gaps === 1 ? 'eine Hohlstunde' : `${gaps} Hohlstunden`} für Klasse ${cls?.name}, es sind keine Stunden mehr zum Auffüllen übrig`,
+    });
+  }
+  for (const cid of waitClasses.keys()) {
+    if (gapClasses.has(cid)) continue;
+    const cls = model.classById.get(cid);
     const lower = (cls?.grade ?? 0) <= settings.lowerGradesUpTo;
-    if (lower) {
-      const remaining = opts.remainingByClass?.get(cid);
-      const closable = remaining === undefined || remaining > 0;
-      reasons.push({
-        level: closable ? 'soft' : 'hard',
-        rule: 'HC-07',
-        text: closable
-          ? `Erzeugt ${gaps === 1 ? 'eine Hohlstunde' : `${gaps} Hohlstunden`} für Klasse ${cls?.name} – muss noch geschlossen werden (HC-07)`
-          : `Erzeugt ${gaps === 1 ? 'eine Hohlstunde' : `${gaps} Hohlstunden`} für Klasse ${cls?.name}, es sind keine Stunden mehr zum Auffüllen übrig`,
-      });
-    } else {
-      reasons.push({ level: 'soft', rule: 'SC-07', text: `Hohlstunde für Klasse ${cls?.name} (Oberstufe)` });
-    }
+    reasons.push({ level: 'soft', rule: 'SC-07', text: lower ? `Wartezeit bis zum Wahlfach für Klasse ${cls?.name}` : `Hohlstunde für Klasse ${cls?.name} (Oberstufe)` });
   }
   for (const [cid, load] of loadClasses) {
     const cls = model.classById.get(cid);
@@ -310,7 +314,7 @@ export function evaluateSlot(
     if (!g || !s) continue;
     const cnt = occ.groupDays.get(gid)?.get(day) ?? 0;
     if (cnt > 0) reasons.push({ level: 'soft', rule: 'SC-02', text: `${s.name} (${g.name}) findet am ${dayName} bereits statt` });
-    if (s.core && period > settings.corePeriodsUpTo) reasons.push({ level: 'soft', rule: 'SC-04', text: `Hauptfach ${s.name} erst in der ${period}. Stunde` });
+    if (s.core && !g.elective && period > settings.corePeriodsUpTo) reasons.push({ level: 'soft', rule: 'SC-04', text: `Hauptfach ${s.name} erst in der ${period}. Stunde` });
   }
   if (unit.length === 2 && grid.afternoonFrom && period + 1 === grid.afternoonFrom) {
     reasons.push({ level: 'soft', rule: 'DBL', text: 'Doppelstunde liegt über der Mittagspause' });
@@ -372,7 +376,7 @@ const RULE_NAMES: Record<string, string> = {
   'SC-03': 'Tageshöchstlast',
   'SC-04': 'Hauptfach am Nachmittag',
   'SC-05': 'Freier Tag Teilzeit',
-  'SC-07': 'Hohlstunde Oberstufe',
+  'SC-07': 'Hohlstunde Oberstufe / vor Wahlfach',
   PRF: 'Wunschfrei verletzt',
   DBL: 'Doppelstunde über Mittag',
   FRC: 'Erzwungene Platzierung',
@@ -424,7 +428,7 @@ export function validatePlan(model: PlanModel, placementsIn: Placement[] | Place
   for (const profile of model.profiles) {
     const slots = occ.profileSlots.get(profile.idx);
     const cls = model.classById.get(profile.classId);
-    const lower = profile.grade <= settings.lowerGradesUpTo;
+    const lower = isStrict(model, profile);
     for (const d of grid.days) {
       // Doppelbelegung
       for (let p = 1; p <= P; p++) {
@@ -446,7 +450,7 @@ export function validatePlan(model: PlanModel, placementsIn: Placement[] | Place
           seen.add(sig);
           const uids = periods.flatMap((p) => (occ.slotUnits.get(slotKey(d, p)) ?? []).filter((u) => (model.unitProfiles.get(u) ?? []).includes(profile.idx)));
           if (lower) push({ level: 'hard', rule: 'HC-07', text: `Klasse ${cls?.name}: ${gaps} Hohlstunde${gaps > 1 ? 'n' : ''} am ${DAY_NAMES[d]} (${profile.label})`, unitIds: [...new Set(uids)], day: d, classId: profile.classId });
-          else push({ level: 'soft', rule: 'SC-07', text: `Klasse ${cls?.name}: ${gaps} Hohlstunde${gaps > 1 ? 'n' : ''} am ${DAY_NAMES[d]} (${profile.label})`, unitIds: [...new Set(uids)], day: d, classId: profile.classId, weight: w.upperGradeGap * gaps });
+          else push({ level: 'soft', rule: 'SC-07', text: `Klasse ${cls?.name}: ${gaps} ${profile.elective ? 'Stunde' : 'Hohlstunde'}${gaps > 1 ? 'n' : ''}${profile.elective ? ' Wartezeit' : ''} am ${DAY_NAMES[d]} (${profile.label})`, unitIds: [...new Set(uids)], day: d, classId: profile.classId, weight: w.upperGradeGap * gaps });
         }
       }
       const max = lower ? settings.maxDailyLower : settings.maxDailyUpper;
@@ -497,7 +501,7 @@ export function validatePlan(model: PlanModel, placementsIn: Placement[] | Place
       let arr = groupDayUnits.get(key);
       if (!arr) groupDayUnits.set(key, (arr = []));
       arr.push(unit.id);
-      if (s.core && pl.period > settings.corePeriodsUpTo) {
+      if (s.core && !g.elective && pl.period > settings.corePeriodsUpTo) {
         push({ level: 'soft', rule: 'SC-04', text: `${g.name}: Hauptfach ${s.name} ${fmtSlot(pl.day, pl.period, unit.length)}`, unitIds: [unit.id], day: pl.day, period: pl.period, classId: g.classId, weight: w.coreAfternoon });
       }
     }
@@ -528,6 +532,7 @@ export function remainingUnitsByClass(model: PlanModel, placements: PlacementMap
   for (const c of model.data.classes) m.set(c.id, 0);
   for (const u of model.units) {
     if (placements.has(u.id)) continue;
+    if (u.groupIds.every((g) => model.groupById.get(g)?.elective)) continue; // Wahlfächer füllen keine Hohlstunde
     for (const cid of model.unitClasses.get(u.id) ?? []) m.set(cid, (m.get(cid) ?? 0) + 1);
   }
   return m;

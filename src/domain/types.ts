@@ -80,7 +80,14 @@ export interface BaseClass {
   roomId?: ID; // Stammraum
   /** gesetzt = Sammelangabe: nur Zahlen, keine Namensliste (Datenschutz) */
   headcount?: ClassHeadcount;
+  /** Zweig der ganzen Klasse ('' = ausdrücklich ohne Zweig, undefined = noch nicht gewählt) */
+  track?: string;
+  /** Schüler verschiedener Zweige; die Anzahl je Zweig steht im Merkmal TRACK_KEY */
+  mixedTracks?: boolean;
 }
+
+/** Merkmal, dessen Werte die Zweige der Schule sind (Pflege unter „Stundentafel“) */
+export const TRACK_KEY = 'zweig';
 
 /** Sammelangabe einer Klasse: Schülerzahl und Anzahl je Merkmalswert */
 export interface ClassHeadcount {
@@ -119,6 +126,13 @@ export interface TeachingGroup {
   countSource?: { attribute: string; value: string };
   bandId?: ID;
   preferredRoomId?: ID;
+  /**
+   * Zweigkurs, den die App für gemischte Klassen aus der Stundentafel anlegt. Kurse desselben
+   * Zweigs und Teils laufen in ihrer Schiene nacheinander, die anderer Zweige gleichzeitig.
+   */
+  track?: { name: string; grade: number; part: number };
+  /** Freiwilliges Wahlfach außerhalb der Stundentafel. Zahl und Jahrgänge gelten, solange keine Schüler zugewiesen sind. */
+  elective?: { grades: number[]; size: number };
 }
 
 export interface ParallelBand {
@@ -130,7 +144,9 @@ export interface ParallelBand {
 /** Stundentafel-Vorlage pro Jahrgang */
 export interface Curriculum {
   grade: number;
-  hours: Record<ID, number>; // subjectId → Wochenstunden
+  hours: Record<ID, number>; // subjectId → Wochenstunden, gilt für alle
+  /** Zweige dieses Jahrgangs: nur die Stunden, die von `hours` abweichen */
+  trackHours?: Record<string, Record<ID, number>>;
 }
 
 /**

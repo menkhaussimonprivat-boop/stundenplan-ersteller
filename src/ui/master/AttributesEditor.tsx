@@ -1,6 +1,6 @@
 import { Plus } from 'lucide-react';
 import { useStore } from '../../store/store';
-import { GENDER_ATTRIBUTE, type AttributeDef } from '../../domain/types';
+import { GENDER_ATTRIBUTE, TRACK_KEY, type AttributeDef } from '../../domain/types';
 import { renameOption } from '../../domain/headcount';
 import { TextInput } from '../common';
 
@@ -22,7 +22,7 @@ export function AttributesEditor() {
         <h3>Merkmale der Schüler</h3>
       </div>
       <div className="panel__body stack">
-        <p className="small muted">Merkmale wie Religion oder 2. Fremdsprache brauchst du, um Teilgruppen zu bilden. Sie gelten für Sammelzahlen und für Namenslisten. Sensible Merkmale (Art. 9 DSGVO) sieht nur die Schulleitung, ihr Abruf in der Namensliste wird protokolliert.</p>
+        <p className="small muted">Merkmale wie Religion oder 2. Fremdsprache brauchst du, um Teilgruppen zu bilden. Sie gelten für Sammelzahlen und für Namenslisten. Sensible Merkmale (Art. 9 DSGVO) sieht nur die Schulleitung, ihr Abruf in der Namensliste wird protokolliert. Zweige legst du unter „Stundentafel“ an.</p>
         <div className="table-wrap">
           <table className="table table--dense">
             <thead>
@@ -35,7 +35,7 @@ export function AttributesEditor() {
               </tr>
             </thead>
             <tbody>
-              {data.attributeDefs.map((a) => (
+              {data.attributeDefs.filter((a) => a.key !== TRACK_KEY).map((a) => (
                 <tr key={a.key}>
                   <td className="mono">{a.key}</td>
                   <td>
@@ -64,12 +64,13 @@ export function AttributesEditor() {
               </button>
             )}
           <TextInput
+            key={data.attributeDefs.length} // leert das Feld nach dem Anlegen
             className="input input--inline"
             placeholder="Neues Merkmal, z. B. Sprachniveau"
             value=""
             onCommit={(v) => {
               const key = v.trim().toLowerCase().replace(/[^a-z0-9äöüß]+/g, '_');
-              if (!key || data.attributeDefs.some((a) => a.key === key)) return;
+              if (!key || key === TRACK_KEY || data.attributeDefs.some((a) => a.key === key)) return;
               patch({ attributeDefs: [...data.attributeDefs, { key, label: v.trim(), options: [], sensitive: false }] });
             }}
           />

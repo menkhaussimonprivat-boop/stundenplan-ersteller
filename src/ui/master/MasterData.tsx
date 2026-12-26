@@ -6,6 +6,7 @@ import { RoomsPage } from './RoomsPage';
 import { ClassesPage } from './ClassesPage';
 import { StudentsPage } from './StudentsPage';
 import { CurriculumPage } from './CurriculumPage';
+import { ElectivesPage } from './ElectivesPage';
 import { SettingsPage } from './SettingsPage';
 
 const TABS = [
@@ -16,6 +17,7 @@ const TABS = [
   ['klassen', '5 Klassen'],
   ['schueler', '6 Schüler'],
   ['stundentafel', '7 Stundentafel'],
+  ['wahlfaecher', '8 Wahlfächer'],
   ['einstellungen', 'Einstellungen'],
 ] as const;
 export type MasterTab = (typeof TABS)[number][0];
@@ -44,6 +46,7 @@ export function MasterData({ initial }: { initial?: MasterTab }) {
       {tab === 'klassen' && <ClassesPage />}
       {tab === 'schueler' && <StudentsPage />}
       {tab === 'stundentafel' && <CurriculumPage />}
+      {tab === 'wahlfaecher' && <ElectivesPage />}
       {tab === 'einstellungen' && <SettingsPage />}
     </div>
   );

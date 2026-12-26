@@ -127,7 +127,7 @@ export function GroupsPage() {
                       </select>
                     ) : (
                       <span>
-                        <Pill>{size} Schüler</Pill> <span className="muted">{classesOf || 'keine Klasse'}</span>
+                        {g.elective && <Pill kind="accent">Wahlfach</Pill>} <Pill>{size} Schüler</Pill> <span className="muted">{classesOf || 'keine Klasse'}</span>
                       </span>
                     )}
                   </td>

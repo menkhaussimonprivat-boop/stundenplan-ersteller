@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Plus, Trash2, Download, Upload } from 'lucide-react';
 import { useStore, uid } from '../../store/store';
-import type { Student } from '../../domain/types';
+import { TRACK_KEY, type Student } from '../../domain/types';
+import { gradeTracks } from '../../domain/tracks';
 import { studentsFromCsv, studentsToCsv } from '../../domain/exports';
 import { isSummary } from '../../domain/headcount';
 import { HeadcountTable } from './HeadcountTable';
@@ -64,6 +65,11 @@ function StudentList() {
     [data.students, data.classes, classId, q],
   );
   const set = (s: Student, p: Partial<Student>) => upsert('students', { ...s, ...p });
+  /** Zweig steht für die ganze Klasse fest, oder der Jahrgang hat keine Zweige: je Schüler nichts einzutragen */
+  const fixedTrack = (s: Student) => {
+    const cls = data.classes.find((c) => c.id === s.classId);
+    return cls && gradeTracks(data, cls.grade).length ? cls.track : '';
+  };
   const visibleAttrs = data.attributeDefs.filter((a) => showSensitive || !a.sensitive);
 
   const importCsv = async () => {
@@ -151,7 +157,9 @@ function StudentList() {
                     ))}
                   </select>
                 </td>
-                {visibleAttrs.map((a) => (
+                {visibleAttrs.map((a) => a.key === TRACK_KEY && fixedTrack(s) !== undefined ? (
+                  <td key={a.key} className="small calc" title="Gilt für die ganze Klasse (Stundentafel)">{fixedTrack(s) || '–'}</td>
+                ) : (
                   <td key={a.key}>
                     <select className="select" value={s.attributes[a.key] ?? ''} onChange={(e) => set(s, { attributes: { ...s.attributes, [a.key]: e.target.value } })}>
                       <option value="">–</option>

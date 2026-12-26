@@ -17,6 +17,11 @@ export interface Profile {
   groupSet: Set<ID>; // explizite Teilgruppen (Klassenverbands-Gruppen implizit)
   studentIds: ID[];
   studentCount: number; // 0, wenn bei Sammelangaben unbekannt
+  /**
+   * Zusätzliches Profil für Teilnehmer eines Wahlfachs: darf vor oder nach dem Wahlfach warten.
+   * Der Pflichtunterricht derselben Schüler steckt außerdem im Profil ohne Wahlfach.
+   */
+  elective?: boolean;
   label: string;
 }
 
@@ -56,16 +61,21 @@ export function buildModel(data: SchoolData): PlanModel {
   const bandById = new Map(data.bands.map((b) => [b.id, b]));
   const studentById = new Map(data.students.map((s) => [s.id, s]));
 
-  // Schüler → explizite Gruppen
+  // Schüler → explizite Gruppen (Wahlfächer getrennt)
   const explicitByStudent = new Map<ID, ID[]>();
+  const electivesByStudent = new Map<ID, ID[]>();
   for (const g of data.groups) {
     if (g.classId) continue;
+    const target = g.elective ? electivesByStudent : explicitByStudent;
     for (const sid of g.studentIds) {
-      let arr = explicitByStudent.get(sid);
-      if (!arr) explicitByStudent.set(sid, (arr = []));
+      let arr = target.get(sid);
+      if (!arr) target.set(sid, (arr = []));
       arr.push(g.id);
     }
   }
+  // Wahlfächer ohne Teilnehmerliste: Jeder aus den Klassen könnte dabei sein.
+  const openElectives = (cls: BaseClass): ID[] =>
+    data.groups.filter((g) => g.elective && (isSummary(cls) && g.classCounts?.[cls.id] ? true : !hasMembers(g) && g.elective.grades.includes(cls.grade))).map((g) => g.id);
 
   // Klassenverbands-Gruppen je Klasse
   const classGroups = new Map<ID, ID[]>();
@@ -117,6 +127,30 @@ export function buildModel(data: SchoolData): PlanModel {
       profiles.push(p);
       list.push(p);
     }
+    // Wahlfächer: je Kombination ein eigenes Profil zusätzlich zum Pflichtunterricht
+    const base = [...list];
+    const addElective = (groups: ID[], electives: ID[]) => {
+      const p: Profile = {
+        idx: profiles.length,
+        classId: cls.id,
+        grade: cls.grade,
+        groupSet: new Set([...groups, ...electives]),
+        studentIds: [],
+        studentCount: 0,
+        elective: true,
+        label: `${cls.name} + ${electives.map((g) => groupById.get(g)?.name ?? g).join(' + ')}`,
+      };
+      profiles.push(p);
+      list.push(p);
+    };
+    for (const e of openElectives(cls)) for (const p of base) addElective([...p.groupSet], [e]);
+    const named = new Map<string, () => void>();
+    for (const s of students) {
+      const electives = [...(electivesByStudent.get(s.id) ?? [])].sort();
+      const groups = [...(explicitByStudent.get(s.id) ?? [])].sort();
+      if (electives.length) named.set(`${groups.join('|')}#${electives.join('|')}`, () => addElective(groups, electives));
+    }
+    for (const add of named.values()) add();
     profilesByClass.set(cls.id, list);
   }
 
@@ -142,7 +176,8 @@ export function buildModel(data: SchoolData): PlanModel {
       groupProfiles.set(g.id, idxs);
       groupClasses.set(g.id, [...classes]);
       const counted = Object.entries(g.classCounts ?? {}).reduce((n, [cid, c]) => n + (isSummary(classById.get(cid)) ? c : 0), 0);
-      groupSize.set(g.id, g.studentIds.filter((id) => studentById.has(id)).length + counted);
+      const members = g.studentIds.filter((id) => studentById.has(id)).length + counted;
+      groupSize.set(g.id, g.elective && !hasMembers(g) ? g.elective.size : members);
     }
   }
 
@@ -172,7 +207,7 @@ export function buildModel(data: SchoolData): PlanModel {
 
   const studentGroups = new Map<ID, ID[]>();
   for (const s of data.students) {
-    studentGroups.set(s.id, [...(classGroups.get(s.classId) ?? []), ...(explicitByStudent.get(s.id) ?? [])]);
+    studentGroups.set(s.id, [...(classGroups.get(s.classId) ?? []), ...(explicitByStudent.get(s.id) ?? []), ...(electivesByStudent.get(s.id) ?? [])]);
   }
 
   const periodCount = data.grid.periods.length;
@@ -205,6 +240,12 @@ export function buildModel(data: SchoolData): PlanModel {
     groupUnits,
   };
 }
+
+/** Sind einem Kurs Schüler oder Anzahlen je Klasse zugewiesen? */
+export const hasMembers = (g: TeachingGroup): boolean => g.studentIds.length > 0 || Object.values(g.classCounts ?? {}).some((n) => n > 0);
+
+/** Unter-/Mittelstufe ohne Hohlstunden (HC-07). Vor einem Wahlfach darf auch dort gewartet werden. */
+export const isStrict = (model: PlanModel, profile: Profile): boolean => !profile.elective && profile.grade <= model.data.settings.lowerGradesUpTo;
 
 // ---------- Beschriftungen ----------
 

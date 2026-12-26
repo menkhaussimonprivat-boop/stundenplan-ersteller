@@ -183,6 +183,20 @@ export function NumberInput({ value, onCommit, min, max, step, className = 'inpu
   );
 }
 
+/** Zahl, die leer bleiben darf: leer = der Platzhalter gilt. */
+export function OptionalNumberInput({ value, onCommit, min = 0, max = Infinity, placeholder, style, title, 'aria-label': ariaLabel }: { value: number | undefined; onCommit: (v: number | undefined) => void; min?: number; max?: number; placeholder?: string; style?: React.CSSProperties; title?: string; 'aria-label'?: string }) {
+  const text = value === undefined ? '' : String(value);
+  const [v, setV] = useState(text);
+  useEffect(() => setV(text), [text]);
+  const commit = () => {
+    const n = v.trim() === '' ? undefined : Math.min(max, Math.max(min, Number(v)));
+    if (Number.isNaN(n)) return setV(text);
+    if (n !== value) onCommit(n);
+    else setV(text);
+  };
+  return <input type="number" className="input" value={v} min={min} max={max} placeholder={placeholder} style={style} title={title} aria-label={ariaLabel} onChange={(e) => setV(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />;
+}
+
 export function useDebounced<T>(value: T, ms: number): T {
   const [v, setV] = useState(value);
   useEffect(() => {
