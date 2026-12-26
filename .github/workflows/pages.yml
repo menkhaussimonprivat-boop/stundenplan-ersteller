@@ -1,0 +1,59 @@
+name: Testen und veröffentlichen
+
+# Läuft bei jedem Push: Tests und Build. Auf main wird das Ergebnis danach auf GitHub Pages veröffentlicht.
+# Einmalig nötig: Settings → Pages → Build and deployment → Source: "GitHub Actions".
+# Solange das Repository privat ist, wird nur getestet: GitHub Pages gibt es im Gratis-Tarif nur für öffentliche Repositories.
+
+on:
+  push:
+  workflow_dispatch:
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Testen und bauen
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+
+      - run: npm ci
+
+      - name: Tests
+        run: npm test
+
+      - name: Bauen
+        run: npm run build
+
+      - name: Seite übergeben
+        if: github.ref == 'refs/heads/main' && !github.event.repository.private
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+
+  deploy:
+    name: Veröffentlichen
+    needs: build
+    if: github.ref == 'refs/heads/main' && !github.event.repository.private
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

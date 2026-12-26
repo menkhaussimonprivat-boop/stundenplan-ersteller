@@ -1,0 +1,33 @@
+{
+  "name": "stundenplan-schulleitung",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Stundenplan-Webapp für Schulleitungen: Stammdaten, Lerngruppen & Schienen, interaktives Planungs-Board mit Kollisionsprüfung, Solver-Engine im Web Worker, Szenarien, Rollenansichten und Exporte.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "build:single": "vite build --mode single",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "solve:demo": "tsx scripts/solve-demo.ts",
+    "example:ahs": "tsx scripts/generate-example-ahs.ts"
+  },
+  "dependencies": {
+    "lucide-react": "^1.61.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "zustand": "^5.0.8"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^5.2.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.0",
+    "vite-plugin-singlefile": "^2.3.0",
+    "vitest": "^3.2.0"
+  }
+}

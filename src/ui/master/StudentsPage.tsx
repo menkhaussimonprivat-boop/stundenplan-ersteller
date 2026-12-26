@@ -1,0 +1,148 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Plus, Trash2, Download, Upload } from 'lucide-react';
+import { useStore, uid } from '../../store/store';
+import type { Student } from '../../domain/types';
+import { studentsFromCsv, studentsToCsv } from '../../domain/exports';
+import { ConfirmDialog, Pill, TextInput, classSort, downloadText, readFileText, useToast } from '../common';
+
+export function StudentsPage() {
+  const data = useStore((s) => s.data);
+  const upsert = useStore((s) => s.upsert);
+  const remove = useStore((s) => s.remove);
+  const patch = useStore((s) => s.patch);
+  const audit = useStore((s) => s.audit);
+  const toast = useToast();
+  const [classId, setClassId] = useState('');
+  const [q, setQ] = useState('');
+  const [del, setDel] = useState<Student | null>(null);
+  const [showSensitive, setShowSensitive] = useState(false);
+  const classes = useMemo(() => [...data.classes].sort(classSort), [data.classes]);
+  const groupsOf = useMemo(() => {
+    const m = new Map<string, string[]>();
+    for (const g of data.groups) if (!g.classId) for (const sid of g.studentIds) m.set(sid, [...(m.get(sid) ?? []), g.name]);
+    return m;
+  }, [data.groups]);
+
+  useEffect(() => {
+    if (showSensitive) audit('Sensible Schülerattribute eingeblendet (Art. 9 DSGVO)');
+  }, [showSensitive, audit]);
+
+  const list = useMemo(
+    () =>
+      data.students
+        .filter((s) => (!classId || s.classId === classId) && (!q || `${s.lastName} ${s.firstName}`.toLowerCase().includes(q.toLowerCase())))
+        .sort((a, b) => classSort(data.classes.find((c) => c.id === a.classId) ?? { grade: 0, name: '' }, data.classes.find((c) => c.id === b.classId) ?? { grade: 0, name: '' }) || a.lastName.localeCompare(b.lastName) || a.firstName.localeCompare(b.firstName))
+        .slice(0, 400),
+    [data.students, data.classes, classId, q],
+  );
+  const set = (s: Student, p: Partial<Student>) => upsert('students', { ...s, ...p });
+  const visibleAttrs = data.attributeDefs.filter((a) => showSensitive || !a.sensitive);
+
+  const importCsv = async () => {
+    const f = await readFileText('.csv,.txt,text/csv');
+    if (!f) return;
+    const res = studentsFromCsv(data, f.text, uid);
+    if (res.errors.length && !res.students.length) return toast(res.errors.join(' '), 'bad');
+    patch({ classes: [...data.classes, ...res.newClasses], students: [...data.students, ...res.students] });
+    toast(`${res.students.length} Schüler importiert${res.newClasses.length ? `, ${res.newClasses.length} neue Klassen` : ''}${res.errors.length ? `, ${res.errors.length} Zeilen übersprungen` : ''}.`, 'ok');
+  };
+
+  return (
+    <div className="stack">
+      <div className="row row--between">
+        <div className="row">
+          <select className="select" style={{ width: 'auto' }} value={classId} onChange={(e) => setClassId(e.target.value)} aria-label="Klasse">
+            <option value="">Alle Klassen</option>
+            {classes.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+          <input className="input input--inline" placeholder="Name suchen…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Suchen" />
+          <span className="muted small">{data.students.length} Schüler</span>
+          <label className="row small" style={{ gap: 6 }}>
+            <input type="checkbox" checked={showSensitive} onChange={(e) => setShowSensitive(e.target.checked)} /> sensible Attribute anzeigen
+          </label>
+        </div>
+        <div className="row">
+          <button className="btn" onClick={importCsv}>
+            <Upload /> CSV importieren
+          </button>
+          <button className="btn" onClick={() => downloadText('schueler.csv', studentsToCsv(data), 'text/csv')}>
+            <Download /> CSV
+          </button>
+          <button className="btn btn--primary" onClick={() => classes[0] && upsert('students', { id: uid('s'), firstName: 'Vorname', lastName: 'Nachname', classId: classId || classes[0].id, attributes: {} })} disabled={!classes.length}>
+            <Plus /> Schüler
+          </button>
+        </div>
+      </div>
+      <div className="callout small">
+        Attribute wie Religion/Ethik fallen unter Art. 9 DSGVO. Sie sind standardmäßig ausgeblendet, das Einblenden wird im Audit-Log (Einstellungen) protokolliert, und Lehrkräfte sehen nur die Teilnehmerlisten ihrer eigenen Kurse. CSV-Spalten für den Import: <span className="kbd">Nachname;Vorname;Klasse;{data.attributeDefs.map((a) => a.key).join(';')}</span>
+      </div>
+      <div className="panel panel__body--flush table-wrap" style={{ maxHeight: '65vh', overflow: 'auto' }}>
+        <table className="table table--dense">
+          <thead>
+            <tr>
+              <th>Nachname</th>
+              <th>Vorname</th>
+              <th>Klasse</th>
+              {visibleAttrs.map((a) => (
+                <th key={a.key}>{a.label}</th>
+              ))}
+              <th>Kurse</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {list.map((s) => (
+              <tr key={s.id}>
+                <td>
+                  <TextInput value={s.lastName} onCommit={(v) => set(s, { lastName: v })} />
+                </td>
+                <td>
+                  <TextInput value={s.firstName} onCommit={(v) => set(s, { firstName: v })} />
+                </td>
+                <td>
+                  <select className="select" value={s.classId} onChange={(e) => set(s, { classId: e.target.value })}>
+                    {classes.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </td>
+                {visibleAttrs.map((a) => (
+                  <td key={a.key}>
+                    <select className="select" value={s.attributes[a.key] ?? ''} onChange={(e) => set(s, { attributes: { ...s.attributes, [a.key]: e.target.value } })}>
+                      <option value="">–</option>
+                      {a.options.map((o) => (
+                        <option key={o} value={o}>
+                          {o}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                ))}
+                <td className="small">
+                  <div className="wrap">
+                    {(groupsOf.get(s.id) ?? []).map((g) => (
+                      <Pill key={g}>{g}</Pill>
+                    ))}
+                  </div>
+                </td>
+                <td>
+                  <button className="btn btn--ghost btn--icon btn--sm" onClick={() => setDel(s)} aria-label="Löschen">
+                    <Trash2 />
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {list.length === 400 && <div className="panel__body small muted">Nur die ersten 400 Treffer werden angezeigt – bitte filtern.</div>}
+      </div>
+      {del && <ConfirmDialog title={`${del.firstName} ${del.lastName} löschen?`} danger confirmLabel="Löschen" text="Der Schüler wird aus allen Kursen entfernt." onCancel={() => setDel(null)} onConfirm={() => { remove('students', del.id); setDel(null); }} />}
+    </div>
+  );
+}
