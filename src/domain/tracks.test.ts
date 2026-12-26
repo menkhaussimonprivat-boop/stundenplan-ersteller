@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildModel } from './model';
 import { checkBands, checkCurriculum, dataIssues } from './checks';
 import { toSummary } from './headcount';
-import { classTracks, gradeTracks, planCourses, removeTrack, renameTrack, setTrackHours, trackMissing } from './tracks';
+import { addTrack, classTracks, gradeTracks, planCourses, removeTrack, renameTrack, setGradeTrack, setTrackHours, trackMissing } from './tracks';
 import { evaluateSlot } from './validate';
 import { TRACK_KEY, type SchoolData } from './types';
 import { apply, clone, demo, merge, mixed, withElective, withTracks } from './testSchools';
@@ -124,6 +124,33 @@ describe('Zweige', () => {
     cls(d, 'c-8b').track = 'Naturwiss.';
     expect(planCourses(d).added.map((g) => g.id).sort()).toEqual(['grp-c-8a-spa', 'grp-c-8b-prof']);
   });
+
+  for (const summary of [false, true]) {
+    it(`warnt nicht bei Schülern, deren Zweig keine 2. Fremdsprache hat (${summary ? 'nur Zahlen' : 'Namensliste'})`, () => {
+      let d = clone(demo);
+      for (const t of ['Mit Latein/Französisch', 'Ohne']) {
+        d = merge(d, addTrack(d, t));
+        d = merge(d, setGradeTrack(d, 8, t, true));
+      }
+      for (const s of ['la', 'fr']) d = merge(d, setTrackHours(d, 8, 'Ohne', s, 0));
+      d = clone(d);
+      const eighth = d.students.filter((s) => s.classId.startsWith('c-8'));
+      const without = new Set(eighth.filter((_, i) => i % 6 === 0).map((s) => s.id));
+      for (const s of eighth) s.attributes.zweig = without.has(s.id) ? 'Ohne' : 'Mit Latein/Französisch';
+      for (const g of d.groups) if (['la', 'fr'].includes(g.subjectId)) g.studentIds = g.studentIds.filter((id) => !without.has(id));
+      if (summary) d = toSummary(d, ['c-8a', 'c-8b']);
+      const check = (data: SchoolData) => ({
+        lines: checkCurriculum(buildModel(data)).filter((c) => c.classId.startsWith('c-8')).flatMap((c) => [...c.missing, ...c.extra]),
+        open: checkBands(buildModel(data)).find((b) => b.bandId === 'band-wp-8')!.unassigned.reduce((n, u) => n + u.count, 0),
+      });
+      expect(check(d)).toEqual({ lines: [], open: 0 });
+      // Fehlt jemand aus dem Zweig mit Fremdsprache, bleibt die Warnung
+      const la = d.groups.find((g) => g.bandId === 'band-wp-8' && g.subjectId === 'la')!;
+      if (summary) la.classCounts = { ...la.classCounts, 'c-8a': la.classCounts!['c-8a'] - 1 };
+      else la.studentIds = la.studentIds.slice(1);
+      expect(check(d).open).toBe(1);
+    });
+  }
 
   it('benennt Zweige ohne Verlust um und löscht sie rückstandsfrei', () => {
     const d = apply(toSummary(mixed(), demo.classes.map((c) => c.id)));

@@ -39,10 +39,20 @@ export const trackMissing = (data: SchoolData, cls: BaseClass): boolean => grade
 
 export const studentTrack = (student: Student, cls?: BaseClass): string | undefined => cls?.track ?? student.attributes[TRACK_KEY];
 
+/** Zweige der Klasse, die keines dieser Fächer haben, während ein anderer Zweig des Jahrgangs sie hat (z. B. ohne 2. Fremdsprache). */
+export function tracksWithout(data: SchoolData, cls: BaseClass, subjectIds: ID[]): { name: string; count: number }[] {
+  const cur = curriculumOf(data, cls.grade);
+  if (!cur || !gradeTracks(data, cls.grade).some((t) => subjectIds.some((id) => hoursFor(cur, id, t) > 0))) return [];
+  return classTracks(data, cls).filter((t) => subjectIds.every((id) => hoursFor(cur, id, t.name) === 0));
+}
+
 /** Besucht jemand aus diesem Zweig der Klasse die Gruppe? */
 export function groupHasTrack(data: SchoolData, g: TeachingGroup, cls: BaseClass, track: string): boolean {
   if (g.track) return g.track.name === track;
-  if (isSummary(cls)) return g.countSource?.attribute !== TRACK_KEY || g.countSource.value === track;
+  if (isSummary(cls)) {
+    if (g.countSource?.attribute === TRACK_KEY) return g.countSource.value === track;
+    return !tracksWithout(data, cls, [g.subjectId]).some((t) => t.name === track);
+  }
   const members = new Set(g.studentIds);
   return data.students.some((s) => s.classId === cls.id && members.has(s.id) && studentTrack(s, cls) === track);
 }

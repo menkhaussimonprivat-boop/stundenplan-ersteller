@@ -99,7 +99,7 @@ export function BandsPage() {
                 {c && (
                   <div className="stack" style={{ gap: 4 }}>
                     <div className="aside__title"><KindTag kind="calc" /> Vollständigkeit · Klassen {c.classIds.map((id) => model.classById.get(id)?.name).join(', ') || '–'}</div>
-                    {c.unassigned.length === 0 && c.double.length === 0 && c.over.length === 0 && c.classIds.length > 0 && <div className="callout callout--ok small">{groups.some((g) => g.track) ? 'Alle Schüler der beteiligten Klassen haben genau einen Zweig.' : 'Alle Schüler der beteiligten Klassen sind genau einer Gruppe zugewiesen.'}</div>}
+                    {c.unassigned.length === 0 && c.double.length === 0 && c.over.length === 0 && c.classIds.length > 0 && <div className="callout callout--ok small">{groups.some((g) => g.track) ? 'Alle Schüler der beteiligten Klassen haben genau einen Zweig.' : 'Alle Schüler der beteiligten Klassen, die eines dieser Fächer haben, sind genau einer Gruppe zugewiesen.'}</div>}
                     {c.unassigned.map((u) => (
                       <div key={u.classId} className="callout callout--warn small">
                         <b>{model.classById.get(u.classId)?.name}</b>: {u.count} ohne Gruppe{u.students.length > 0 && ' – '}{u.students.slice(0, 6).map((s) => `${s.lastName} ${s.firstName[0]}.`).join(', ')}

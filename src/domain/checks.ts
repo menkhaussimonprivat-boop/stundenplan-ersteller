@@ -6,7 +6,7 @@ import type { BaseClass, Curriculum, ID, SchoolData, Student, TeachingGroup } fr
 import type { PlanModel } from './model';
 import { teacherAssignedHours } from './model';
 import { isSummary, laneKey, restCount, staleCounts } from './headcount';
-import { classTracks, curriculumOf, gradeTracks, groupHasTrack, hoursFor, isMixed, planCourses, studentTrack, trackMissing } from './tracks';
+import { classTracks, curriculumOf, gradeTracks, groupHasTrack, hoursFor, isMixed, planCourses, studentTrack, trackMissing, tracksWithout } from './tracks';
 import { TRACK_KEY } from './types';
 
 export interface CurriculumLine {
@@ -127,19 +127,23 @@ export function checkBands(model: PlanModel): BandCheck[] {
     const unassigned: BandCheck['unassigned'] = [];
     const over: BandCheck['over'] = [];
     for (const g of groups) if (!g.classId) for (const [cid, n] of Object.entries(g.classCounts ?? {})) if (n > 0 && !g.elective && isSummary(model.classById.get(cid))) classIds.add(cid);
+    const subjectIds = groups.map((g) => g.subjectId);
     for (const cid of classIds) {
       const cls = model.classById.get(cid);
+      // Zweige ohne diese Fächer (z. B. ohne 2. Fremdsprache) brauchen hier keine Gruppe
+      const free = cls ? tracksWithout(model.data, cls, subjectIds) : [];
       if (isSummary(cls)) {
         if (groups.some((g) => g.classId === cid)) continue;
         // Kurse eines Zweigs besuchen dieselben Schüler: einmal zählen
         const rest = cls.headcount.total - [...lanes.values()].reduce((n, lane) => n + Math.max(...lane.map((g) => g.classCounts?.[cid] ?? 0)), 0);
-        if (rest > 0) unassigned.push({ classId: cid, count: rest, students: [] });
+        const open = rest - free.reduce((n, t) => n + t.count, 0);
+        if (open > 0) unassigned.push({ classId: cid, count: open, students: [] });
         if (rest < 0) over.push({ classId: cid, count: -rest });
         continue;
       }
       const students = model.data.students.filter((s) => s.classId === cid);
       const covered = (s: Student) => membership.has(s.id) || groups.some((g) => g.classId === cid);
-      const missing = students.filter((s) => !covered(s));
+      const missing = students.filter((s) => !covered(s) && !free.some((t) => t.name === studentTrack(s, cls)));
       if (missing.length) unassigned.push({ classId: cid, count: missing.length, students: missing });
     }
     const double: BandCheck['double'] = [];
