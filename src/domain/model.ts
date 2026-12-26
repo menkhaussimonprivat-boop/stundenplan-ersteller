@@ -1,5 +1,6 @@
 import type { BaseClass, ID, ParallelBand, Room, SchoolData, SlotRef, Student, Subject, Teacher, TeachingGroup } from './types';
 import { DAY_SHORT } from './types';
+import { isSummary, possibleCombinations } from './headcount';
 import { deriveUnits, type LessonUnit } from './units';
 
 /**
@@ -7,6 +8,7 @@ import { deriveUnits, type LessonUnit } from './units';
  * exakt derselben Kombination von Teilgruppen (z. B. 7b + Reli ev + Französisch).
  * Schüler-Doppelbelegung (HC-02) und Hohlstunden (HC-07) werden pro Profil
  * geprüft – das ist exakt, aber um Größenordnungen schneller als pro Schüler.
+ * Bei Klassen mit Sammelangabe steht ein Profil für eine mögliche Kombination.
  */
 export interface Profile {
   idx: number;
@@ -14,7 +16,7 @@ export interface Profile {
   grade: number;
   groupSet: Set<ID>; // explizite Teilgruppen (Klassenverbands-Gruppen implizit)
   studentIds: ID[];
-  studentCount: number;
+  studentCount: number; // 0, wenn bei Sammelangaben unbekannt
   label: string;
 }
 
@@ -85,9 +87,11 @@ export function buildModel(data: SchoolData): PlanModel {
   const profiles: Profile[] = [];
   const profilesByClass = new Map<ID, Profile[]>();
   for (const cls of data.classes) {
-    const students = studentsByClass.get(cls.id) ?? [];
+    const summary = isSummary(cls);
+    const students = summary ? [] : (studentsByClass.get(cls.id) ?? []);
     const byKey = new Map<string, { groups: ID[]; students: ID[] }>();
-    if (students.length === 0) byKey.set('', { groups: [], students: [] });
+    if (summary) for (const groups of possibleCombinations(data, cls)) byKey.set([...groups].sort().join('|'), { groups, students: [] });
+    else if (students.length === 0) byKey.set('', { groups: [], students: [] });
     for (const s of students) {
       const groups = [...(explicitByStudent.get(s.id) ?? [])].sort();
       const key = groups.join('|');
@@ -107,7 +111,7 @@ export function buildModel(data: SchoolData): PlanModel {
         grade: cls.grade,
         groupSet: new Set(entry.groups),
         studentIds: entry.students,
-        studentCount: entry.students.length,
+        studentCount: summary && byKey.size === 1 ? cls.headcount.total : entry.students.length,
         label,
       };
       profiles.push(p);
@@ -124,7 +128,8 @@ export function buildModel(data: SchoolData): PlanModel {
     if (g.classId) {
       groupProfiles.set(g.id, (profilesByClass.get(g.classId) ?? []).map((p) => p.idx));
       groupClasses.set(g.id, classById.has(g.classId) ? [g.classId] : []);
-      groupSize.set(g.id, (studentsByClass.get(g.classId) ?? []).length);
+      const cls = classById.get(g.classId);
+      groupSize.set(g.id, isSummary(cls) ? cls.headcount.total : (studentsByClass.get(g.classId) ?? []).length);
     } else {
       const idxs: number[] = [];
       const classes = new Set<ID>();
@@ -136,7 +141,8 @@ export function buildModel(data: SchoolData): PlanModel {
       }
       groupProfiles.set(g.id, idxs);
       groupClasses.set(g.id, [...classes]);
-      groupSize.set(g.id, g.studentIds.filter((id) => studentById.has(id)).length);
+      const counted = Object.entries(g.classCounts ?? {}).reduce((n, [cid, c]) => n + (isSummary(classById.get(cid)) ? c : 0), 0);
+      groupSize.set(g.id, g.studentIds.filter((id) => studentById.has(id)).length + counted);
     }
   }
 

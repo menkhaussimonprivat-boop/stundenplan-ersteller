@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createDemoSchool } from '../domain/demo';
 import { buildModel } from '../domain/model';
 import { validatePlan } from '../domain/validate';
+import { toSummary } from '../domain/headcount';
 import { solve } from './solver';
 
 describe('Solver', () => {
@@ -13,6 +14,19 @@ describe('Solver', () => {
     expect(result.placements.length).toBe(model.units.length);
     expect(report.hard).toBe(0);
     expect(report.unplaced).toBe(0);
+  }, 30000);
+
+  it('plant auch ohne Namen, nur mit Schülerzahlen je Klasse', async () => {
+    const demo = createDemoSchool();
+    const data = toSummary(demo, demo.classes.map((c) => c.id));
+    expect(data.students).toEqual([]);
+    const model = buildModel(data);
+    const result = await solve(data, [], { timeLimitMs: 6000, mode: 'rebuild', seed: 3 });
+    const report = validatePlan(model, result.placements);
+    expect(report.hard).toBe(0);
+    expect(report.unplaced).toBe(0);
+    // Der Plan passt auch für die echten Schüler dahinter
+    expect(validatePlan(buildModel(demo), result.placements).hard).toBe(0);
   }, 30000);
 
   it('respektiert fixierte Stunden und behält sie am Platz', async () => {

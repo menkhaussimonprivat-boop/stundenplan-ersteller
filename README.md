@@ -30,16 +30,18 @@ npm run build:single   # dist-single/index.html – die eine HTML-Datei
 npm run solve:demo     # Beispielschule lösen und src/domain/demo-plan.json erneuern
 ```
 
-Beim ersten Start ist die Beispielschule „Gymnasium am Stadtpark“ geladen (13 Klassen,
+Die App startet auf der Seite *Einrichtung*: Sie zeigt in der richtigen Reihenfolge, was einzutragen ist, was die
+App daraus berechnet und wie weit jeder Schritt ist. Beim ersten Start ist die Beispielschule „Gymnasium am Stadtpark“ geladen (13 Klassen,
 337 Schüler, 26 Lehrkräfte, 31 Räume, 177 Lerngruppen, 10 Schienen) mit einem bereits
-berechneten Entwurf. Unter *Stammdaten → Einstellungen → Alles leeren* beginnt man mit
-der eigenen Schule.
+berechneten Entwurf. Über *Einrichtung → Mit eigener Schule beginnen* startet man mit
+leeren Feldern.
 
 ## Was die App kann
 
 | Modul | Umsetzung |
 | --- | --- |
 | **A Stammdaten** | Zeitraster-Konfigurator (Tage, Stunden, Pausen, Nachmittag), Fächer mit Raumtyp/Doppelstunden/Hauptfach/Organisation, Lehrkräfte mit Deputat, Lehrbefähigung und Wochen-Matrix (verfügbar / Wunschfrei / gesperrt), Raum-Katalog mit Typen, Kapazität, Standort und teilbaren Hallen, Klassen mit Stammraum, Schüler mit Attributen und CSV-Import, Stundentafel je Jahrgang mit Soll/Ist-Abgleich |
+| **Schüler ohne Namen** | Je Klasse wählbar: Namensliste oder nur Zahlen (Schüler gesamt, davon weiblich, evangelisch, …). Beides ist mischbar, eine vorhandene Liste lässt sich in Zahlen umwandeln; die Namen werden dabei gelöscht |
 | **B Kurssystem** | Klassenkurse automatisch aus der Stundentafel anlegen (inkl. Lehrkraft-Zuweisung nach Deputat), Teilgruppen regelbasiert nach Attributen klassenübergreifend zuweisen, Schienen koppeln, Vollständigkeits-Check (Schüler ohne Gruppe, Doppelmitgliedschaft, ungleiche Stunden) |
 | **C Planungs-Board** | Perspektiven Klasse / Lehrkraft / Raum / Schüler, verlinkte Nebenansichten (Lehrer- und Raumplan der gewählten Stunde), Backlog mit Filtern, Drag & Drop mit Ampel-Einfärbung und Begründung (grün / gelb / rot), Ringtausch-Assistent mit 2er- und 3er-Ketten, Fixieren, erzwungene Platzierung mit Warnflagge (⌥ Alt beim Ablegen), Undo/Redo (100 Schritte), Prüfungs-Panel mit allen Verstößen |
 | **D Solver** | Konstruktionsheuristik + Late-Acceptance-Suche im Web Worker, Fortschritt live, Abbrechen mit bester Lösung, Teil- oder Vollautomatik, Ergebnis als neues Szenario oder in den Entwurf übernehmen; Szenarien vergleichen und live schalten |
@@ -88,6 +90,14 @@ Schüler-Doppelbelegung und Hohlstunden werden pro Profil geprüft – exakt wie
 aber um Größenordnungen schneller. Das ist auch der Grund, warum der Solver Kurse, die
 nur Teile einer Klasse betreffen, an den Rand des Tages legt.
 
+**Sammelangaben.** Klassen mit `headcount` haben keine Schüler in den Daten, Teilgruppen führen dort eine Anzahl je
+Klasse (`classCounts`, `domain/headcount.ts`). Weil unbekannt ist, wer welche Kurse kombiniert, bildet das Modell ein
+Profil je möglicher Kombination: Gruppen einer Schiene oder derselben Fachfamilie sind Alternativen, alle anderen
+Kurse könnten sich überschneiden und werden nie gleichzeitig geplant. Board, Prüfung und Solver nutzen dieselben Profile.
+
+**Eingabe oder berechnet.** `ui/kinds.tsx` kennzeichnet überall gleich: Eingabe, Vorschlag (änderbar), berechnet.
+Berechnete Spalten bekommen `CalcTh` und die Zellklasse `calc`.
+
 **Solver.** `solver/solver.ts` hält Belegungen und Teil-Scores in typisierten Arrays und
 aktualisiert nach jedem Zug nur die betroffenen Lehrer-Tage, Profil-Tage, Räume und
 Gruppen. Ablauf: fixierte Stunden setzen → Konstruktion (Schienen, Doppelstunden und
@@ -117,7 +127,8 @@ Verschlüsselung ruhender Daten und ein echtes Login zu ergänzen.
 - **GPU001** deckt die wichtigsten Spalten ab (U-Nr, Wochenstunden, Klasse, Lehrer,
   Fach, Fachraum, Stammraum). Weitere Untis-Dateien (Klassen, Lehrer, Räume) sind nach
   demselben Muster in `domain/exports.ts` ergänzbar.
-- **Teilgruppen ohne Schülerlisten** werden nicht gegen Schüler-Kollisionen geprüft –
-  für Religion, Wahlpflicht und Förderkurse sollten die Schüler zugewiesen sein.
+- **Teilgruppen ohne Schüler und ohne Anzahl** werden nicht gegen Schüler-Kollisionen geprüft.
+- **Klassen mit reinen Zahlen** haben keine Pläne für einzelne Schüler, und der Solver plant dort etwas
+  vorsichtiger als mit Namensliste.
 - Die eingebettete Online-Vorschau kann keine Dateien herunterladen und nicht drucken;
   die lokale App (HTML-Datei oder `npm run dev`) kann beides.

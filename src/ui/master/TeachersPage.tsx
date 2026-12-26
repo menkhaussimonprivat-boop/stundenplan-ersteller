@@ -6,6 +6,7 @@ import { useModel } from '../hooks';
 import { checkTeachers } from '../../domain/checks';
 import { ConfirmDialog, NumberInput, Pill, TextInput, downloadText, readFileText, useToast } from '../common';
 import { teachersFromCsv, teachersToCsv } from '../../domain/exports';
+import { CalcTh, InputGuide } from '../kinds';
 
 const CYCLE: (AvailabilityState | undefined)[] = [undefined, 'preferred_free', 'blocked'];
 
@@ -100,6 +101,12 @@ export function TeachersPage() {
 
   return (
     <div className="stack">
+      <InputGuide
+        items={{
+          input: 'Name, Kürzel, Deputat und Fächer. Sperrzeiten und Wunschfrei trägst du ein, wenn du eine Zeile mit dem Pfeil links aufklappst.',
+          calc: 'Wie viele Stunden schon zugewiesen sind und ob das Deputat überschritten ist.',
+        }}
+      />
       <div className="row row--between">
         <div className="row">
           <input className="input input--inline" placeholder="Suchen…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Lehrkräfte durchsuchen" />
@@ -139,9 +146,9 @@ export function TeachersPage() {
               <th>Kürzel</th>
               <th>Name</th>
               <th className="num">Deputat</th>
-              <th className="num">Zugewiesen</th>
+              <CalcTh num title="Summe der Wochenstunden aller zugewiesenen Lerngruppen">Zugewiesen</CalcTh>
               <th>Fächer (Lehrbefähigung)</th>
-              <th>Sperren</th>
+              <CalcTh title="Aus der Wochen-Matrix (Zeile aufklappen)">Sperren</CalcTh>
               <th></th>
             </tr>
           </thead>
@@ -168,7 +175,7 @@ export function TeachersPage() {
                     <td className="num">
                       <NumberInput value={t.deputat} min={0} max={40} onCommit={(v) => set(t, { deputat: v })} style={{ width: 64 }} />
                     </td>
-                    <td className="num">
+                    <td className="num calc">
                       {c ? (
                         <Pill kind={c.over ? 'bad' : c.assigned === 0 ? undefined : 'ok'} title="Summe der Wochenstunden aller zugewiesenen Lerngruppen">
                           {c.assigned} h{c.over ? ` (+${c.over})` : ''}
@@ -193,7 +200,7 @@ export function TeachersPage() {
                         {c?.unqualified.length ? <Pill kind="warn" title={c.unqualified.map((g) => g.name).join(', ')}>{c.unqualified.length} ohne Befähigung</Pill> : null}
                       </div>
                     </td>
-                    <td className="small muted nowrap">
+                    <td className="small nowrap calc">
                       {blocked ? <span style={{ color: 'var(--bad)' }}>{blocked} gesperrt</span> : '–'}
                       {wishes ? <span style={{ color: 'var(--warn)' }}> · {wishes} Wunsch</span> : ''}
                     </td>

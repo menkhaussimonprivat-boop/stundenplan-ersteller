@@ -2,6 +2,7 @@ import { Plus, Trash2 } from 'lucide-react';
 import { useStore } from '../../store/store';
 import { DAY_NAMES, type TimeGrid } from '../../domain/types';
 import { TextInput, useToast } from '../common';
+import { InputGuide } from '../kinds';
 
 export function TimeGridPage() {
   const grid = useStore((s) => s.data.grid);
@@ -32,6 +33,12 @@ export function TimeGridPage() {
 
   return (
     <div className="stack stack--lg">
+      <InputGuide
+        items={{
+          input: 'Unterrichtstage, Stundenzeiten und Pausen eurer Schule. Übliche Zeiten sind schon vorausgefüllt, bitte anpassen.',
+          calc: `${grid.periods.length * grid.days.length} mögliche Stunden pro Woche (${grid.days.length} Tage mit je ${grid.periods.length} Stunden).`,
+        }}
+      />
       <div className="panel">
         <div className="panel__head">
           <h3>Unterrichtstage</h3>
@@ -104,7 +111,7 @@ export function TimeGridPage() {
           </table>
         </div>
         <div className="panel__body small muted">
-          Pausen sind keine Stunden und zählen nicht als Hohlstunde. Die Mittagspause sollte vor der ersten Nachmittagsstunde liegen; Doppelstunden darüber hinweg erhalten eine weiche Strafe. Stundenzahl: {grid.periods.length}, Zeitslots pro Woche: {grid.periods.length * grid.days.length}.
+          Pausen sind keine Stunden und zählen nicht als Hohlstunde. Die Mittagspause sollte vor der ersten Nachmittagsstunde liegen; Doppelstunden darüber hinweg erhalten eine weiche Strafe.
         </div>
       </div>
       <div className="panel">

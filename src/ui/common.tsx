@@ -137,7 +137,7 @@ export function Stat({ label, value, kind }: { label: string; value: ReactNode; 
 }
 
 /** Text-Eingabe, die erst beim Verlassen/Enter schreibt (kein Re-Render pro Tastendruck). */
-export function TextInput({ value, onCommit, className = 'input', ...rest }: { value: string; onCommit: (v: string) => void; className?: string; placeholder?: string; type?: string; title?: string; style?: React.CSSProperties; disabled?: boolean; 'aria-label'?: string }) {
+export function TextInput({ value, onCommit, className = 'input', ...rest }: { value: string; onCommit: (v: string) => void; className?: string; id?: string; placeholder?: string; type?: string; title?: string; style?: React.CSSProperties; disabled?: boolean; 'aria-label'?: string }) {
   const [v, setV] = useState(value);
   useEffect(() => setV(value), [value]);
   return (

@@ -9,25 +9,25 @@ import { CurriculumPage } from './CurriculumPage';
 import { SettingsPage } from './SettingsPage';
 
 const TABS = [
-  ['zeitraster', 'Zeitraster'],
-  ['faecher', 'Fächer'],
-  ['lehrkraefte', 'Lehrkräfte'],
-  ['raeume', 'Räume'],
-  ['klassen', 'Klassen'],
-  ['schueler', 'Schüler'],
-  ['stundentafel', 'Stundentafel'],
+  ['zeitraster', '1 Zeitraster'],
+  ['faecher', '2 Fächer'],
+  ['lehrkraefte', '3 Lehrkräfte'],
+  ['raeume', '4 Räume'],
+  ['klassen', '5 Klassen'],
+  ['schueler', '6 Schüler'],
+  ['stundentafel', '7 Stundentafel'],
   ['einstellungen', 'Einstellungen'],
 ] as const;
-type Tab = (typeof TABS)[number][0];
+export type MasterTab = (typeof TABS)[number][0];
 
-export function MasterData({ initial }: { initial?: Tab }) {
-  const [tab, setTab] = useState<Tab>(initial ?? 'zeitraster');
+export function MasterData({ initial }: { initial?: MasterTab }) {
+  const [tab, setTab] = useState<MasterTab>(initial ?? 'zeitraster');
   return (
     <div className="page">
       <div className="page__head">
         <div>
           <h1>Stammdaten & Ressourcen</h1>
-          <p>Zeitraster, Fächer, Lehrkräfte mit Deputat und Verfügbarkeit, Räume, Klassen, Schüler und die Stundentafel je Jahrgang.</p>
+          <p>Alles, was nur deine Schule weiß. Weiße Felder füllst du aus, graue Spalten mit dem Rechner-Symbol berechnet die App.</p>
         </div>
       </div>
       <nav className="subnav" aria-label="Stammdaten">

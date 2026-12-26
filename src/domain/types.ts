@@ -78,6 +78,14 @@ export interface BaseClass {
   grade: number; // Jahrgangsstufe
   teacherId?: ID; // Klassenlehrkraft
   roomId?: ID; // Stammraum
+  /** gesetzt = Sammelangabe: nur Zahlen, keine Namensliste (Datenschutz) */
+  headcount?: ClassHeadcount;
+}
+
+/** Sammelangabe einer Klasse: Schülerzahl und Anzahl je Merkmalswert */
+export interface ClassHeadcount {
+  total: number;
+  counts: Record<string, Record<string, number>>; // 'religion' → { evangelisch: 9, … }
 }
 
 export interface AttributeDef {
@@ -105,6 +113,10 @@ export interface TeachingGroup {
   /** gesetzt = ganze Stammklasse; sonst explizite Mitglieder über studentIds */
   classId?: ID;
   studentIds: ID[];
+  /** Mitglieder aus Klassen mit Sammelangabe: classId → Anzahl */
+  classCounts?: Record<ID, number>;
+  /** Merkmal, nach dem die Anzahlen gebildet wurden (zum Abgleich bei Änderungen) */
+  countSource?: { attribute: string; value: string };
   bandId?: ID;
   preferredRoomId?: ID;
 }
@@ -166,6 +178,8 @@ export interface SchoolSettings {
   /** Hauptfächer bevorzugt bis einschließlich dieser Stunde (SC-04) */
   corePeriodsUpTo: number;
   partTimeThreshold: number; // 0.6 → SC-05
+  /** Erfassung neuer Klassen: Namensliste oder Sammelangabe */
+  newClassMode: 'list' | 'summary';
   weights: SoftWeights;
 }
 
@@ -222,6 +236,7 @@ export const DEFAULT_SETTINGS: SchoolSettings = {
   maxDailyTeacher: 8,
   corePeriodsUpTo: 4,
   partTimeThreshold: 0.6,
+  newClassMode: 'list',
   weights: DEFAULT_WEIGHTS,
 };
 
@@ -253,6 +268,8 @@ export const DEFAULT_ROOM_TYPES: RoomTypeDef[] = [
   { id: 'kunst', label: 'Kunstraum' },
 ];
 
+export const GENDER_ATTRIBUTE: AttributeDef = { key: 'geschlecht', label: 'Geschlecht', options: ['weiblich', 'männlich', 'divers'], sensitive: false };
+
 export function emptySchool(): SchoolData {
   return {
     version: 1,
@@ -260,7 +277,8 @@ export function emptySchool(): SchoolData {
     grid: JSON.parse(JSON.stringify(DEFAULT_GRID)),
     roomTypes: DEFAULT_ROOM_TYPES.map((r) => ({ ...r })),
     attributeDefs: [
-      { key: 'religion', label: 'Religion / Ethik', options: ['katholisch', 'evangelisch', 'ethik'], sensitive: true },
+      GENDER_ATTRIBUTE,
+      { key: 'religion', label: 'Religion / Ethik', options: ['katholisch', 'evangelisch', 'muslimisch', 'ethik'], sensitive: true },
       { key: 'wahlpflicht', label: 'Wahlpflichtfach', options: ['Französisch', 'Latein'], sensitive: false },
       { key: 'foerderbedarf', label: 'Förderbedarf', options: ['nein', 'ja'], sensitive: true },
     ],

@@ -17,6 +17,7 @@ function rng(seed: number) {
 }
 
 const FIRST = ['Anna', 'Ben', 'Clara', 'David', 'Elif', 'Finn', 'Greta', 'Hannah', 'Ibrahim', 'Jonas', 'Katharina', 'Leon', 'Mia', 'Noah', 'Olivia', 'Paul', 'Rania', 'Samuel', 'Theresa', 'Umut', 'Valentin', 'Wiebke', 'Yusuf', 'Zoe', 'Amelie', 'Bastian', 'Charlotte', 'Daniel', 'Emilia', 'Felix', 'Giulia', 'Henry', 'Ida', 'Jakob', 'Lena', 'Matteo', 'Nele', 'Oskar', 'Pia', 'Rasmus', 'Sofia', 'Till', 'Viktoria', 'Lukas'];
+const MALE = new Set(['Ben', 'David', 'Finn', 'Ibrahim', 'Jonas', 'Leon', 'Noah', 'Paul', 'Samuel', 'Umut', 'Valentin', 'Yusuf', 'Bastian', 'Daniel', 'Felix', 'Henry', 'Jakob', 'Matteo', 'Oskar', 'Rasmus', 'Till', 'Lukas']);
 const LAST = ['Müller', 'Schmidt', 'Schneider', 'Fischer', 'Weber', 'Meyer', 'Wagner', 'Becker', 'Schulz', 'Hoffmann', 'Koch', 'Richter', 'Klein', 'Wolf', 'Schröder', 'Neumann', 'Braun', 'Zimmermann', 'Krüger', 'Hartmann', 'Lange', 'Werner', 'Krause', 'Lehmann', 'Köhler', 'Yilmaz', 'Öztürk', 'Nowak', 'Haas', 'Peters', 'Brandt', 'Vogel', 'Keller', 'Franke', 'Berger', 'Roth', 'Lorenz', 'Baumann', 'Engel', 'Horn', 'Sauer', 'Arnold', 'Pohl', 'Kaya'];
 
 export const DEMO_SUBJECTS: Subject[] = [
@@ -100,6 +101,8 @@ export function createDemoSchool(): SchoolData {
   data.rooms = rooms;
 
   // Schüler
+  // Merkmale der Beispielschule (ohne „muslimisch“, dafür gibt es hier keinen eigenen Unterricht)
+  data.attributeDefs = data.attributeDefs.map((a) => (a.key === 'religion' ? { ...a, options: ['katholisch', 'evangelisch', 'ethik'] } : a));
   const students: Student[] = [];
   let sn = 1;
   for (const c of classes) {
@@ -109,7 +112,9 @@ export function createDemoSchool(): SchoolData {
       const religion = r < 0.45 ? 'katholisch' : r < 0.75 ? 'evangelisch' : 'ethik';
       const attributes: Record<string, string> = { religion, foerderbedarf: rand() < 0.06 ? 'ja' : 'nein' };
       if (c.grade >= 7) attributes.wahlpflicht = rand() < 0.55 ? 'Französisch' : 'Latein';
-      students.push({ id: `s-${String(sn++).padStart(4, '0')}`, firstName: pick(FIRST), lastName: pick(LAST), classId: c.id, attributes });
+      const firstName = pick(FIRST);
+      attributes.geschlecht = MALE.has(firstName) ? 'männlich' : 'weiblich';
+      students.push({ id: `s-${String(sn++).padStart(4, '0')}`, firstName, lastName: pick(LAST), classId: c.id, attributes });
     }
   }
   data.students = students;

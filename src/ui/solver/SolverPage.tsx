@@ -7,6 +7,7 @@ import type { SolverProgress, SolverResult } from '../../solver/solver';
 import { validatePlan, ruleName } from '../../domain/validate';
 import { dataIssues } from '../../domain/checks';
 import { Field, Stat, useToast } from '../common';
+import { InputGuide, KindTag } from '../kinds';
 
 export function SolverPage() {
   const model = useModel();
@@ -53,6 +54,12 @@ export function SolverPage() {
 
   return (
     <div className="stack stack--lg">
+      <InputGuide
+        items={{
+          input: 'Nur die Rechenzeit und ob vorhandene Stunden bleiben sollen.',
+          calc: 'Tag, Stunde und Raum für jeden Kurs. Übernimm das Ergebnis danach in den Entwurf, unter „Planung“ kannst du alles verschieben.',
+        }}
+      />
       {issues.length > 0 && (
         <div className="callout callout--warn small">
           <b>{issues.length} Stammdaten-Fehler</b> – der Solver läuft trotzdem, aber z. B. Gruppen ohne Lehrkraft oder ohne passenden Raum bleiben Konflikte. Details unter Planung → Prüfung.
@@ -126,7 +133,7 @@ export function SolverPage() {
       {result && resultReport && (
         <div className="panel">
           <div className="panel__head">
-            <h3>Ergebnis</h3>
+            <h3>Ergebnis <KindTag kind="calc" /></h3>
             <div className="row">
               <button className="btn" onClick={() => { const id = addScenario(`Solver ${new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`, result.placements); toast('Als neues Szenario gespeichert und aktiviert.', 'ok'); void id; }}>
                 <Copy /> Als neues Szenario

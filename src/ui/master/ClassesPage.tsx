@@ -2,13 +2,15 @@ import { useMemo, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { useStore, uid } from '../../store/store';
 import type { BaseClass } from '../../domain/types';
+import { classSize, emptyHeadcount, isSummary } from '../../domain/headcount';
 import { ConfirmDialog, NumberInput, TextInput, classSort } from '../common';
+import { CalcTh, InputGuide } from '../kinds';
 
 export function ClassesPage() {
   const classes = useStore((s) => s.data.classes);
   const teachers = useStore((s) => s.data.teachers);
   const rooms = useStore((s) => s.data.rooms);
-  const students = useStore((s) => s.data.students);
+  const data = useStore((s) => s.data);
   const groups = useStore((s) => s.data.groups);
   const upsert = useStore((s) => s.upsert);
   const remove = useStore((s) => s.remove);
@@ -19,10 +21,13 @@ export function ClassesPage() {
   return (
     <div className="stack">
       <div className="row row--between">
-        <p className="muted small" style={{ maxWidth: '70ch' }}>
-          Die Stammklasse ist der administrative Verband. Jahrgänge bis zur eingestellten Grenze (Einstellungen) gelten als Unter-/Mittelstufe ohne Hohlstunden (HC-07). Der Stammraum wird für Unterricht im Klassenverband bevorzugt.
-        </p>
-        <button className="btn btn--primary" onClick={() => upsert('classes', { id: uid('c'), name: 'Neu', grade: 5 })}>
+        <InputGuide
+          items={{
+            input: 'Name und Jahrgang jeder Klasse. Klassenlehrkraft und Stammraum sind freiwillig. Die Schülerzahl trägst du unter „Schüler“ ein.',
+            calc: 'Schülerzahl, Klassenkurse und Wochenstunden. In Jahrgängen der Unter- und Mittelstufe (Grenze unter „Einstellungen“) plant die App ohne Hohlstunden (HC-07).',
+          }}
+        />
+        <button className="btn btn--primary" onClick={() => upsert('classes', { id: uid('c'), name: 'Neu', grade: 5, ...(data.settings.newClassMode === 'summary' ? { headcount: emptyHeadcount() } : {}) })}>
           <Plus /> Klasse
         </button>
       </div>
@@ -34,9 +39,9 @@ export function ClassesPage() {
               <th className="num">Jahrgang</th>
               <th>Klassenlehrkraft</th>
               <th>Stammraum</th>
-              <th className="num">Schüler</th>
-              <th className="num">Klassenkurse</th>
-              <th className="num">Wochenstunden</th>
+              <CalcTh num title="Aus der Seite „Schüler“">Schüler</CalcTh>
+              <CalcTh num>Klassenkurse</CalcTh>
+              <CalcTh num>Wochenstunden</CalcTh>
               <th></th>
             </tr>
           </thead>
@@ -71,9 +76,9 @@ export function ClassesPage() {
                       ))}
                     </select>
                   </td>
-                  <td className="num">{students.filter((s) => s.classId === c.id).length}</td>
-                  <td className="num">{cg.length}</td>
-                  <td className="num">{cg.reduce((a, g) => a + g.weeklyHours, 0)}</td>
+                  <td className="num calc">{classSize(data, c)}</td>
+                  <td className="num calc">{cg.length}</td>
+                  <td className="num calc">{cg.reduce((a, g) => a + g.weeklyHours, 0)}</td>
                   <td>
                     <button className="btn btn--ghost btn--icon btn--sm" onClick={() => setDel(c)} aria-label="Löschen">
                       <Trash2 />
@@ -90,7 +95,7 @@ export function ClassesPage() {
           title={`Klasse ${del.name} löschen?`}
           danger
           confirmLabel="Löschen"
-          text={`${students.filter((s) => s.classId === del.id).length} Schüler und ${groups.filter((g) => g.classId === del.id).length} Klassenkurse werden mit gelöscht.`}
+          text={`${isSummary(del) ? 'Die Schülerzahlen' : `${classSize(data, del)} Schüler`} und ${groups.filter((g) => g.classId === del.id).length} Klassenkurse werden mit gelöscht.`}
           onCancel={() => setDel(null)}
           onConfirm={() => {
             remove('classes', del.id);

@@ -5,6 +5,7 @@ import { useModel } from '../hooks';
 import { checkBands } from '../../domain/checks';
 import type { ParallelBand } from '../../domain/types';
 import { ConfirmDialog, Pill, TextInput, useToast } from '../common';
+import { InputGuide, KindTag } from '../kinds';
 
 /** FR-B3 Kopplungs-Manager und FR-B4 Vollständigkeits-Check. */
 export function BandsPage() {
@@ -33,9 +34,12 @@ export function BandsPage() {
   return (
     <div className="stack stack--lg">
       <div className="row row--between">
-        <p className="muted small" style={{ maxWidth: '70ch' }}>
-          Eine Schiene klammert Lerngruppen, die zwingend gleichzeitig stattfinden (HC-06). Im Planungs-Board wird sie als eine Einheit verschoben; Lehrkräfte, Schüler und Räume aller Gruppen werden dabei simultan geprüft. Der Vollständigkeits-Check zeigt Schüler ohne Gruppe (ungeplante Freistunde) und Doppelmitgliedschaften.
-        </p>
+        <InputGuide
+          items={{
+            input: 'Welche Teilgruppen gleichzeitig laufen, zum Beispiel Religion evangelisch, katholisch und Ethik eines Jahrgangs. Die App verschiebt sie dann immer gemeinsam (HC-06).',
+            calc: 'Ob jeder Schüler der beteiligten Klassen genau eine Gruppe hat.',
+          }}
+        />
         <button className="btn btn--primary" onClick={add}>
           <Plus /> Schiene
         </button>
@@ -65,7 +69,7 @@ export function BandsPage() {
                   {groups.map((g) => (
                     <div key={g.id} className="row row--between small">
                       <span>
-                        <span className="swatch" style={{ background: model.subjectById.get(g.subjectId)?.color }} /> <b>{g.name}</b> · {g.studentIds.length} Schüler · {g.teacherIds.map((t) => model.teacherById.get(t)?.short).join('/') || <span style={{ color: 'var(--bad)' }}>keine Lehrkraft</span>}
+                        <span className="swatch" style={{ background: model.subjectById.get(g.subjectId)?.color }} /> <b>{g.name}</b> · {model.groupSize.get(g.id) ?? 0} Schüler · {g.teacherIds.map((t) => model.teacherById.get(t)?.short).join('/') || <span style={{ color: 'var(--bad)' }}>keine Lehrkraft</span>}
                       </span>
                       <button className="btn btn--ghost btn--sm" onClick={() => setGroups(band, band.groupIds.filter((x) => x !== g.id))}>
                         lösen
@@ -92,12 +96,17 @@ export function BandsPage() {
                 </div>
                 {c && (
                   <div className="stack" style={{ gap: 4 }}>
-                    <div className="aside__title">Vollständigkeit · Klassen {c.classIds.map((id) => model.classById.get(id)?.name).join(', ') || '–'}</div>
-                    {c.unassigned.length === 0 && c.double.length === 0 && c.classIds.length > 0 && <div className="callout callout--ok small">Alle Schüler der beteiligten Klassen sind genau einer Gruppe zugewiesen.</div>}
+                    <div className="aside__title"><KindTag kind="calc" /> Vollständigkeit · Klassen {c.classIds.map((id) => model.classById.get(id)?.name).join(', ') || '–'}</div>
+                    {c.unassigned.length === 0 && c.double.length === 0 && c.over.length === 0 && c.classIds.length > 0 && <div className="callout callout--ok small">Alle Schüler der beteiligten Klassen sind genau einer Gruppe zugewiesen.</div>}
                     {c.unassigned.map((u) => (
                       <div key={u.classId} className="callout callout--warn small">
-                        <b>{model.classById.get(u.classId)?.name}</b>: {u.students.length} ohne Gruppe – {u.students.slice(0, 6).map((s) => `${s.lastName} ${s.firstName[0]}.`).join(', ')}
+                        <b>{model.classById.get(u.classId)?.name}</b>: {u.count} ohne Gruppe{u.students.length > 0 && ' – '}{u.students.slice(0, 6).map((s) => `${s.lastName} ${s.firstName[0]}.`).join(', ')}
                         {u.students.length > 6 ? ` … (+${u.students.length - 6})` : ''}
+                      </div>
+                    ))}
+                    {c.over.map((o) => (
+                      <div key={o.classId} className="callout callout--bad small">
+                        <b>{model.classById.get(o.classId)?.name}</b>: {o.count} Plätze mehr vergeben, als die Klasse Schüler hat
                       </div>
                     ))}
                     {c.double.map((d) => (

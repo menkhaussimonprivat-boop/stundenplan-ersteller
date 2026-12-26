@@ -3,7 +3,10 @@ import { Filter, UserPlus } from 'lucide-react';
 import { useStore, uid } from '../../store/store';
 import { useModel } from '../hooks';
 import { filterStudents } from '../../domain/checks';
-import { Field, Pill, classSort, useToast } from '../common';
+import { isSummary, splitMembers, valueCount } from '../../domain/headcount';
+import type { TeachingGroup } from '../../domain/types';
+import { Field, NumberInput, classSort, useToast } from '../common';
+import { InputGuide, KindTag } from '../kinds';
 
 /** FR-B2: Schüler nach Profil-Attributen klassenübergreifend filtern und per Sammelaktion einer Lerngruppe zuweisen. */
 export function SubgroupsPage() {
@@ -27,58 +30,79 @@ export function SubgroupsPage() {
 
   const def = data.attributeDefs.find((a) => a.key === attr);
   const matches = useMemo(() => filterStudents(data, classIds, attr, value), [data, classIds, attr, value]);
+  // Klassen mit Sammelangabe: Anzahl aus den Zahlen, von Hand änderbar (z. B. Förderkurs)
+  const [manual, setManual] = useState<Record<string, number>>({});
+  const counted = useMemo(
+    () => classes.filter(isSummary).filter((c) => !classIds.length || classIds.includes(c.id)).map((c) => ({ cls: c, count: attr && value ? valueCount(data, c, attr, value) : c.headcount.total })),
+    [classes, classIds, data, attr, value],
+  );
+  const counts = Object.fromEntries(counted.map((c) => [c.cls.id, manual[c.cls.id] ?? c.count] as const).filter(([, n]) => n > 0));
+  const total = matches.length + Object.values(counts).reduce((a, n) => a + n, 0);
+  const edited = counted.some((c) => manual[c.cls.id] !== undefined && manual[c.cls.id] !== c.count);
+  const countSource = Object.keys(counts).length && attr && value && !edited ? { attribute: attr, value } : undefined;
+
   const subgroups = data.groups.filter((g) => !g.classId);
 
-  const toggleClass = (id: string) => setClassIds((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]));
+  const toggleClass = (id: string) => {
+    setClassIds((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]));
+    setManual({});
+  };
 
   const assign = () => {
-    if (!matches.length) return toast('Keine Schüler im Filter.', 'bad');
-    if (def?.sensitive) audit(`Sammelzuweisung nach sensiblem Attribut „${def.label}“ (${matches.length} Schüler)`);
+    if (!total) return toast('Keine Schüler im Filter.', 'bad');
+    if (def?.sensitive) audit(`Sammelzuweisung nach sensiblem Attribut „${def.label}“ (${total} Schüler)`);
     const ids = matches.map((s) => s.id);
     if (target === 'new') {
       if (!newName.trim()) return toast('Name für die neue Lerngruppe fehlt.', 'bad');
-      const parts = maxSize > 0 ? Math.ceil(ids.length / maxSize) : 1;
+      const parts = maxSize > 0 ? Math.ceil(total / maxSize) : 1;
       if (parts > 1) {
         // gleich große Teile A, B, … (z. B. Religion eines Jahrgangs über der Raumkapazität)
-        const created = Array.from({ length: parts }, (_, k) => ({
+        const created = splitMembers(ids, counts, parts).map((part, k): TeachingGroup => ({
           id: uid('grp'),
           name: `${newName.trim()} ${String.fromCharCode(65 + k)}`,
           subjectId: newSubject,
           teacherIds: [],
           weeklyHours: newHours,
-          studentIds: ids.filter((_, i) => i % parts === k),
+          ...part,
+          countSource,
         }));
         patch({ groups: [...data.groups, ...created] });
         setGroupId(created[0].id);
-        toast(`${parts} Lerngruppen angelegt (${created.map((g) => `${g.name}: ${g.studentIds.length}`).join(', ')}). Alle in dieselbe Schiene koppeln.`, 'ok');
+        toast(`${parts} Lerngruppen angelegt (${created.map((g) => `${g.name}: ${g.studentIds.length + Object.values(g.classCounts ?? {}).reduce((a, n) => a + n, 0)}`).join(', ')}). Alle in dieselbe Schiene koppeln.`, 'ok');
       } else {
         const id = uid('grp');
-        upsert('groups', { id, name: newName.trim(), subjectId: newSubject, teacherIds: [], weeklyHours: newHours, studentIds: ids });
+        upsert('groups', { id, name: newName.trim(), subjectId: newSubject, teacherIds: [], weeklyHours: newHours, studentIds: ids, classCounts: counts, countSource });
         setGroupId(id);
-        toast(`Lerngruppe „${newName.trim()}“ mit ${ids.length} Schülern angelegt.`, 'ok');
+        toast(`Lerngruppe „${newName.trim()}“ mit ${total} Schülern angelegt.`, 'ok');
       }
       setTarget('existing');
     } else {
       const g = data.groups.find((x) => x.id === groupId);
       if (!g) return toast('Ziel-Lerngruppe wählen.', 'bad');
       const studentIds = replace ? ids : [...new Set([...g.studentIds, ...ids])];
-      upsert('groups', { ...g, studentIds });
-      toast(`${g.name}: jetzt ${studentIds.length} Schüler.`, 'ok');
+      const classCounts = replace ? counts : { ...g.classCounts };
+      // Hinzufügen, aber nie mehr als die Klasse Schüler hat
+      if (!replace) for (const [cid, n] of Object.entries(counts)) classCounts[cid] = Math.min((classCounts[cid] ?? 0) + n, model.classById.get(cid)?.headcount?.total ?? n);
+      upsert('groups', { ...g, studentIds, classCounts, countSource: replace ? countSource : undefined });
+      toast(`${g.name}: jetzt ${studentIds.length + Object.values(classCounts).reduce((a, n) => a + n, 0)} Schüler.`, 'ok');
     }
   };
 
   return (
     <div className="stack stack--lg">
-      <p className="muted small" style={{ maxWidth: '70ch' }}>
-        Für Religion/Ethik, Wahlpflicht oder Förderkurse: Schüler mehrerer Klassen nach Attribut filtern und gesammelt einer Lerngruppe zuweisen. Teilgruppen, die gleichzeitig stattfinden müssen, werden anschließend unter „Schienen“ gekoppelt.
-      </p>
+      <InputGuide
+          items={{
+            input: 'Links Klassen und Merkmal wählen, rechts die Gruppe benennen und zuweisen. Teilgruppen, die gleichzeitig stattfinden, koppelst du danach unter „Schienen“.',
+            calc: 'Wie viele Schüler das Merkmal haben, aus Zahlen pro Klasse und Namenslisten zusammen.',
+          }}
+        />
       <div className="hero-grid">
         <div className="panel">
           <div className="panel__head">
             <h3>
               <Filter size={16} style={{ verticalAlign: '-3px' }} /> Schüler filtern
             </h3>
-            <Pill kind="accent">{matches.length} Treffer</Pill>
+            <KindTag kind="calc">{total} Treffer</KindTag>
           </div>
           <div className="panel__body stack">
             <Field label="Klassen (keine Auswahl = alle)">
@@ -91,9 +115,9 @@ export function SubgroupsPage() {
               </div>
             </Field>
             <div className="form-grid">
-              <Field label="Attribut">
-                <select className="select" value={attr} onChange={(e) => { setAttr(e.target.value); setValue(''); }}>
-                  <option value="">– ohne Attribut –</option>
+              <Field label="Merkmal">
+                <select className="select" value={attr} onChange={(e) => { setAttr(e.target.value); setValue(''); setManual({}); }}>
+                  <option value="">– ohne Merkmal –</option>
                   {data.attributeDefs.map((a) => (
                     <option key={a.key} value={a.key}>
                       {a.label}
@@ -103,7 +127,7 @@ export function SubgroupsPage() {
                 </select>
               </Field>
               <Field label="Wert">
-                <select className="select" value={value} onChange={(e) => setValue(e.target.value)} disabled={!attr}>
+                <select className="select" value={value} onChange={(e) => { setValue(e.target.value); setManual({}); }} disabled={!attr}>
                   <option value="">– alle –</option>
                   {def?.options.map((o) => (
                     <option key={o} value={o}>
@@ -113,6 +137,18 @@ export function SubgroupsPage() {
                 </select>
               </Field>
             </div>
+            {counted.length > 0 && (
+              <Field label="Anzahl je Klasse (aus den Schülerzahlen, änderbar)">
+                <div className="wrap">
+                  {counted.map(({ cls, count }) => (
+                    <label key={cls.id} className="row small" style={{ gap: 4 }}>
+                      {cls.name}
+                      <NumberInput className="input input--sm" value={manual[cls.id] ?? count} min={0} max={cls.headcount.total} onCommit={(v) => setManual((m) => ({ ...m, [cls.id]: Math.round(v) }))} style={{ width: 54 }} aria-label={`Anzahl aus ${cls.name}`} />
+                    </label>
+                  ))}
+                </div>
+              </Field>
+            )}
             <div className="small muted" style={{ maxHeight: 180, overflow: 'auto' }}>
               {matches.slice(0, 60).map((s) => (
                 <div key={s.id}>
@@ -145,7 +181,7 @@ export function SubgroupsPage() {
                     <option value="">– wählen –</option>
                     {subgroups.map((g) => (
                       <option key={g.id} value={g.id}>
-                        {g.name} · {model.subjectById.get(g.subjectId)?.short} · {g.studentIds.length} Schüler
+                        {g.name} · {model.subjectById.get(g.subjectId)?.short} · {model.groupSize.get(g.id) ?? 0} Schüler
                       </option>
                     ))}
                   </select>
@@ -177,16 +213,17 @@ export function SubgroupsPage() {
               </div>
             )}
             <div>
-              <button className="btn btn--primary" onClick={assign} disabled={!matches.length}>
-                {matches.length} Schüler zuweisen
+              <button className="btn btn--primary" onClick={assign} disabled={!total}>
+                {total} Schüler zuweisen
               </button>
             </div>
           </div>
         </div>
       </div>
-      <div className="panel">
+      <div className="panel panel--calc">
         <div className="panel__head">
           <h3>Teilgruppen im Überblick</h3>
+          <KindTag kind="calc" />
         </div>
         <div className="panel__body panel__body--flush table-wrap">
           <table className="table table--dense">
@@ -205,7 +242,7 @@ export function SubgroupsPage() {
                 <tr key={g.id}>
                   <td>{g.name}</td>
                   <td>{model.subjectById.get(g.subjectId)?.name}</td>
-                  <td className="num">{g.studentIds.length}</td>
+                  <td className="num">{model.groupSize.get(g.id) ?? 0}</td>
                   <td className="small muted">{(model.groupClasses.get(g.id) ?? []).map((c) => model.classById.get(c)?.name).join(', ')}</td>
                   <td className="small">{g.teacherIds.map((t) => model.teacherById.get(t)?.short).join('/') || <span className="muted">–</span>}</td>
                   <td className="small muted">{g.bandId ? model.bandById.get(g.bandId)?.name : '–'}</td>

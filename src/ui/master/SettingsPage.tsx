@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { Download, Upload, RotateCcw, Sparkles } from 'lucide-react';
 import { useStore, demoSchoolWithPlan, migrate } from '../../store/store';
 import { emptySchool, type SchoolSettings, type SoftWeights } from '../../domain/types';
+import { AttributesEditor } from './AttributesEditor';
+import { InputGuide } from '../kinds';
 import { ConfirmDialog, Field, NumberInput, TextInput, downloadText, readFileText, useToast } from '../common';
 
 const WEIGHT_LABELS: Record<keyof SoftWeights, string> = {
@@ -40,6 +42,12 @@ export function SettingsPage() {
 
   return (
     <div className="stack stack--lg">
+      <InputGuide
+        items={{
+          input: 'Name der Schule, Vollzeit-Deputat sowie erster und letzter Schultag.',
+          auto: 'Regeln, Gewichtung und Merkmale sind mit üblichen Werten vorbelegt. Ändere sie nur, wenn es bei euch anders ist.',
+        }}
+      />
       <div className="panel">
         <div className="panel__head">
           <h3>Schule</h3>
@@ -96,61 +104,7 @@ export function SettingsPage() {
           ))}
         </div>
       </div>
-      <div className="panel">
-        <div className="panel__head">
-          <h3>Schülerattribute</h3>
-        </div>
-        <div className="panel__body stack">
-          <p className="small muted">Attribute steuern die regelbasierte Teilgruppen-Zuweisung. Sensible Attribute (Art. 9 DSGVO) werden nur der Schulleitung angezeigt und ihr Abruf protokolliert.</p>
-          <div className="table-wrap">
-            <table className="table table--dense">
-              <thead>
-                <tr>
-                  <th>Schlüssel</th>
-                  <th>Bezeichnung</th>
-                  <th>Werte (Komma-getrennt)</th>
-                  <th>Sensibel</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.attributeDefs.map((a) => (
-                  <tr key={a.key}>
-                    <td className="mono">{a.key}</td>
-                    <td>
-                      <TextInput value={a.label} onCommit={(v) => patch({ attributeDefs: data.attributeDefs.map((x) => (x.key === a.key ? { ...x, label: v } : x)) })} />
-                    </td>
-                    <td>
-                      <TextInput value={a.options.join(', ')} onCommit={(v) => patch({ attributeDefs: data.attributeDefs.map((x) => (x.key === a.key ? { ...x, options: v.split(',').map((o) => o.trim()).filter(Boolean) } : x)) })} />
-                    </td>
-                    <td>
-                      <input type="checkbox" checked={a.sensitive} onChange={(e) => patch({ attributeDefs: data.attributeDefs.map((x) => (x.key === a.key ? { ...x, sensitive: e.target.checked } : x)) })} />
-                    </td>
-                    <td>
-                      <button className="btn btn--ghost btn--sm" onClick={() => patch({ attributeDefs: data.attributeDefs.filter((x) => x.key !== a.key) })}>
-                        entfernen
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="row">
-            <TextInput
-              className="input input--inline"
-              placeholder="Neues Attribut, z. B. sprachniveau"
-              value=""
-              onCommit={(v) => {
-                const key = v.trim().toLowerCase().replace(/[^a-z0-9äöüß]+/g, '_');
-                if (!key || data.attributeDefs.some((a) => a.key === key)) return;
-                patch({ attributeDefs: [...data.attributeDefs, { key, label: v.trim(), options: [], sensitive: false }] });
-              }}
-            />
-            <span className="tiny muted">Eingabe mit Enter bestätigen</span>
-          </div>
-        </div>
-      </div>
+      <AttributesEditor />
       <div className="panel">
         <div className="panel__head">
           <h3>Daten</h3>

@@ -4,6 +4,7 @@ import { useStore } from '../../store/store';
 import { useModel } from '../hooks';
 import { autoAssignTeachers, checkCurriculum, generateClassGroups } from '../../domain/checks';
 import { NumberInput, Pill, classSort, useToast } from '../common';
+import { InputGuide, KindTag } from '../kinds';
 
 export function CurriculumPage() {
   const model = useModel();
@@ -35,9 +36,13 @@ export function CurriculumPage() {
   return (
     <div className="stack stack--lg">
       <div className="row row--between">
-        <p className="muted small" style={{ maxWidth: '70ch' }}>
-          Die Stundentafel je Jahrgang ist die curriculare Vorgabe. Daraus erkennt das System fehlende Zuweisungen (FR-A4) und legt Klassenkurse automatisch an (FR-B1). Fächer mit Organisation „Teilgruppen“ (Religion/Ethik, Wahlpflicht) werden über Teilgruppen und Schienen geplant.
-        </p>
+        <InputGuide
+          items={{
+            input: 'Wochenstunden je Fach und Jahrgang.',
+            auto: 'Mit „Anlegen + Lehrkräfte zuweisen“ erstellt die App alle Klassenkurse. Fächer mit „Teilgruppen“ bildest du danach unter „Lerngruppen & Schienen“.',
+            calc: 'Summe je Jahrgang und der Abgleich unten: welche Kurse einer Klasse noch fehlen.',
+          }}
+        />
         <div className="row">
           <button className="btn" onClick={() => generate(false)}>
             <Plus /> Klassenkurse anlegen
@@ -86,7 +91,7 @@ export function CurriculumPage() {
                 </tr>
               ))}
               <tr>
-                <td>
+                <td className="calc">
                   <b>Summe (Alternativfächer einfach gezählt)</b>
                 </td>
                 {grades.map((g) => {
@@ -99,7 +104,7 @@ export function CurriculumPage() {
                   }
                   for (const v of fam.values()) sum += v;
                   return (
-                    <td key={g.grade} className="num">
+                    <td key={g.grade} className="num calc">
                       <b>{sum}</b>
                     </td>
                   );
@@ -110,9 +115,10 @@ export function CurriculumPage() {
         </div>
       </div>
 
-      <div className="panel">
+      <div className="panel panel--calc">
         <div className="panel__head">
           <h3>Abgleich je Klasse: Soll laut Stundentafel vs. zugewiesene Lerngruppen</h3>
+          <KindTag kind="calc" />
         </div>
         <div className="panel__body panel__body--flush table-wrap">
           <table className="table table--dense">

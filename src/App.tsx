@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CalendarRange, Database, Layers, Cpu, FileOutput, Moon, Sun } from 'lucide-react';
+import { ListChecks, CalendarRange, Database, Layers, Cpu, FileOutput, Moon, Sun } from 'lucide-react';
 import { useStore, type Role } from './store/store';
 import { Board } from './ui/board/Board';
 import { MasterData } from './ui/master/MasterData';
+import { SetupPage } from './ui/setup/SetupPage';
+import { DEMO_SCHOOL_NAME, setupSteps, type StepTarget } from './domain/setup';
+import { buildModel } from './domain/model';
 import { Groups } from './ui/groups/Groups';
 import { SolverHub } from './ui/solver/SolverHub';
 import { ExportPage } from './ui/export/ExportPage';
@@ -10,9 +13,10 @@ import { RoleHome } from './ui/roles/RoleHome';
 import { ToastProvider, classSort } from './ui/common';
 import { ErrorBoundary } from './ui/ErrorBoundary';
 
-type Page = 'board' | 'master' | 'groups' | 'solver' | 'export';
+type Page = 'setup' | 'board' | 'master' | 'groups' | 'solver' | 'export';
 
 const NAV: { id: Page; label: string; icon: React.ReactNode }[] = [
+  { id: 'setup', label: 'Einrichtung', icon: <ListChecks size={15} /> },
   { id: 'board', label: 'Planung', icon: <CalendarRange size={15} /> },
   { id: 'master', label: 'Stammdaten', icon: <Database size={15} /> },
   { id: 'groups', label: 'Lerngruppen & Schienen', icon: <Layers size={15} /> },
@@ -44,13 +48,20 @@ function useTheme() {
 }
 
 export default function App() {
-  const [page, setPage] = useState<Page>('board');
   const role = useStore((s) => s.role);
   const setRole = useStore((s) => s.setRole);
   const data = useStore((s) => s.data);
   const undo = useStore((s) => s.undo);
   const redo = useStore((s) => s.redo);
   const { isDark, toggle } = useTheme();
+  const isDemo = data.settings.schoolName === DEMO_SCHOOL_NAME;
+  // Start: Einrichtung, solange die Beispielschule geladen oder etwas Nötiges offen ist, sonst die Planung.
+  const [page, setPage] = useState<Page>(() => (isDemo || setupSteps(buildModel(data), 0).some((s) => s.phase !== 'calc' && s.state === 'open') ? 'setup' : 'board'));
+  const [target, setTarget] = useState<StepTarget | null>(null);
+  const open = (t: StepTarget) => {
+    setTarget(t);
+    setPage(t.page);
+  };
   const live = data.scenarios.find((s) => s.id === data.liveScenarioId);
   const active = data.scenarios.find((s) => s.id === data.activeScenarioId);
 
@@ -85,11 +96,12 @@ export default function App() {
           <div className="brand">
             <span className="brand__name">Stundenplan</span>
             <span className="brand__school">{data.settings.schoolName}</span>
+            {isDemo && <span className="pill pill--accent" title="Erfundene Schule zum Ausprobieren. Eigene Schule: Einrichtung → Mit eigener Schule beginnen">Beispieldaten</span>}
           </div>
           {role.kind === 'admin' && (
             <nav className="nav" aria-label="Hauptnavigation">
               {NAV.map((n) => (
-                <button key={n.id} className="nav__item" aria-current={page === n.id ? 'page' : undefined} onClick={() => setPage(n.id)}>
+                <button key={n.id} className="nav__item" aria-current={page === n.id ? 'page' : undefined} onClick={() => { setTarget(null); setPage(n.id); }}>
                   <span className="row" style={{ gap: 6 }}>
                     {n.icon} {n.label}
                   </span>
@@ -120,13 +132,13 @@ export default function App() {
                   </option>
                 ))}
               </optgroup>
-              <optgroup label="Schüler">
+              {students.length > 0 && <optgroup label="Schüler">
                 {students.slice(0, 300).map((s) => (
                   <option key={s.id} value={`s:${s.id}`}>
                     {s.lastName}, {s.firstName} ({classes.find((c) => c.id === s.classId)?.name})
                   </option>
                 ))}
-              </optgroup>
+              </optgroup>}
             </select>
             <button className="btn btn--ghost btn--icon" onClick={toggle} title={isDark ? 'Helles Design' : 'Dunkles Design'} aria-label="Design wechseln">
               {isDark ? <Sun /> : <Moon />}
@@ -137,12 +149,14 @@ export default function App() {
           <ErrorBoundary resetKey={`${page}|${roleValue}|${data.activeScenarioId}`}>
             {role.kind !== 'admin' ? (
               <RoleHome role={role as Exclude<Role, { kind: 'admin' }>} />
+            ) : page === 'setup' ? (
+              <SetupPage onOpen={open} />
             ) : page === 'board' ? (
               <Board />
             ) : page === 'master' ? (
-              <MasterData />
+              <MasterData initial={target?.page === 'master' ? target.tab : undefined} />
             ) : page === 'groups' ? (
-              <Groups />
+              <Groups initial={target?.page === 'groups' ? target.tab : undefined} />
             ) : page === 'solver' ? (
               <SolverHub />
             ) : (

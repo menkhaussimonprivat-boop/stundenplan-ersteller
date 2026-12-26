@@ -194,7 +194,9 @@ export function Board() {
         </div>
 
         <div className="board__gridwrap">
-          {entities.length === 0 ? (
+          {entities.length === 0 && ui.perspective === 'student' && model.data.classes.length > 0 ? (
+            <div className="callout">Pläne für einzelne Schüler gibt es nur für Klassen mit Namensliste. Deine Klassen führen nur Zahlen. Wähle oben „Klasse“, dort siehst du alle Teilgruppen der Klasse.</div>
+          ) : entities.length === 0 ? (
             <div className="callout">
               Für diese Perspektive gibt es noch keine Stammdaten. Lege unter <b>Stammdaten</b> Klassen, Lehrkräfte, Räume und die Stundentafel an – oder lade dort unter <b>Einstellungen</b> die Beispielschule bzw. eine Sicherung (JSON).
             </div>

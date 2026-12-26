@@ -3,6 +3,7 @@ import { Plus, Trash2 } from 'lucide-react';
 import { useStore, uid } from '../../store/store';
 import type { Subject } from '../../domain/types';
 import { ConfirmDialog, TextInput } from '../common';
+import { CalcTh, InputGuide } from '../kinds';
 
 export function SubjectsPage() {
   const subjects = useStore((s) => s.data.subjects);
@@ -20,9 +21,12 @@ export function SubjectsPage() {
   return (
     <div className="stack">
       <div className="row row--between">
-        <p className="muted small" style={{ maxWidth: '70ch' }}>
-          Der Raumtyp bestimmt, in welchen Räumen ein Fach geplant werden darf (HC-04). Hauptfächer werden bevorzugt vormittags gelegt (SC-04). „Teilgruppen“ sind Fächer, die nicht im Klassenverband stattfinden (Religion/Ethik, Wahlpflicht) – sie werden nicht automatisch als Klassenkurs angelegt. Fächer derselben Familie gelten in der Stundentafel als Alternativen.
-        </p>
+        <InputGuide
+          items={{
+            input: 'Name, Kürzel und Raumtyp jedes Fachs. „Teilgruppen“ wählst du für Fächer, die nicht im Klassenverband laufen (Religion/Ethik, 2. Fremdsprache). Fächer mit derselben Familie sind Alternativen: Ein Schüler besucht nur eines davon.',
+            calc: 'Wie viele Lerngruppen es je Fach gibt. Beim Planen beachtet die App den Raumtyp (HC-04) und legt Hauptfächer möglichst auf den Vormittag (SC-04).',
+          }}
+        />
         <button className="btn btn--primary" onClick={add}>
           <Plus /> Fach
         </button>
@@ -39,7 +43,7 @@ export function SubjectsPage() {
               <th>Hauptfach</th>
               <th>Organisation</th>
               <th>Familie</th>
-              <th className="num">Gruppen</th>
+              <CalcTh num>Gruppen</CalcTh>
               <th></th>
             </tr>
           </thead>
@@ -79,7 +83,7 @@ export function SubjectsPage() {
                 <td>
                   <TextInput value={s.family ?? ''} placeholder="–" onCommit={(v) => set(s, { family: v.trim() || undefined })} style={{ width: 140 }} />
                 </td>
-                <td className="num">{groups.filter((g) => g.subjectId === s.id).length}</td>
+                <td className="num calc">{groups.filter((g) => g.subjectId === s.id).length}</td>
                 <td>
                   <button className="btn btn--ghost btn--icon btn--sm" onClick={() => setDel(s)} aria-label="Löschen">
                     <Trash2 />

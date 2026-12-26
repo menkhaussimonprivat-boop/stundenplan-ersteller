@@ -5,6 +5,7 @@ import type { TeachingGroup } from '../../domain/types';
 import { useModel } from '../hooks';
 import { autoAssignTeachers } from '../../domain/checks';
 import { ConfirmDialog, NumberInput, Pill, TextInput, classSort, useToast } from '../common';
+import { CalcTh, InputGuide } from '../kinds';
 
 export function GroupsPage() {
   const model = useModel();
@@ -49,6 +50,12 @@ export function GroupsPage() {
 
   return (
     <div className="stack">
+      <InputGuide
+        items={{
+          auto: 'Klassenkurse und Lehrkräfte legt die App aus der Stundentafel an. Du kannst jede Zeile ändern, zum Beispiel eine andere Lehrkraft wählen.',
+          calc: 'Zahl der Schüler je Gruppe und die Schiene.',
+        }}
+      />
       <div className="row row--between">
         <div className="row">
           <select className="select" style={{ width: 'auto' }} value={classId} onChange={(e) => setClassId(e.target.value)} aria-label="Klasse">
@@ -85,7 +92,7 @@ export function GroupsPage() {
               <th>Klasse / Mitglieder</th>
               <th>Lehrkräfte</th>
               <th className="num">h/Woche</th>
-              <th>Schiene</th>
+              <CalcTh title="Wird im Reiter „Schienen“ gekoppelt">Schiene</CalcTh>
               <th>Wunschraum</th>
               <th></th>
             </tr>
@@ -149,7 +156,7 @@ export function GroupsPage() {
                   <td className="num">
                     <NumberInput value={g.weeklyHours} min={0} max={12} onCommit={(v) => set(g, { weeklyHours: v })} style={{ width: 56 }} />
                   </td>
-                  <td className="small muted">{g.bandId ? model.bandById.get(g.bandId)?.name : '–'}</td>
+                  <td className="small calc">{g.bandId ? model.bandById.get(g.bandId)?.name : '–'}</td>
                   <td>
                     <select className="select select--sm" value={g.preferredRoomId ?? ''} onChange={(e) => set(g, { preferredRoomId: e.target.value || undefined })} aria-label="Wunschraum">
                       <option value="">automatisch</option>

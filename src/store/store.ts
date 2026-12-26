@@ -3,6 +3,7 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 import type { ID, Placement, Scenario, SchoolData } from '../domain/types';
 import { emptySchool } from '../domain/types';
 import { createDemoSchool } from '../domain/demo';
+import { withoutClass } from '../domain/headcount';
 import demoPlan from '../domain/demo-plan.json';
 
 export type Role = { kind: 'admin' } | { kind: 'teacher'; teacherId: ID } | { kind: 'student'; studentId: ID };
@@ -98,7 +99,7 @@ export const useStore = create<AppState>()(
           if (key === 'students') d.groups = d.groups.map((g) => (g.studentIds.includes(id) ? { ...g, studentIds: g.studentIds.filter((x) => x !== id) } : g));
           if (key === 'classes') {
             d.students = d.students.filter((st) => st.classId !== id);
-            d.groups = d.groups.filter((g) => g.classId !== id);
+            d.groups = d.groups.filter((g) => g.classId !== id).map((g) => withoutClass(g, id));
           }
           if (key === 'groups') d.bands = d.bands.map((b) => (b.groupIds.includes(id) ? { ...b, groupIds: b.groupIds.filter((g) => g !== id) } : b));
           if (key === 'bands') d.groups = d.groups.map((g) => (g.bandId === id ? { ...g, bandId: undefined } : g));

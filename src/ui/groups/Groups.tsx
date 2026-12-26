@@ -8,10 +8,10 @@ const TABS = [
   ['teilgruppen', 'Teilgruppen zuweisen'],
   ['schienen', 'Schienen'],
 ] as const;
-type Tab = (typeof TABS)[number][0];
+export type GroupsTab = (typeof TABS)[number][0];
 
-export function Groups() {
-  const [tab, setTab] = useState<Tab>('gruppen');
+export function Groups({ initial }: { initial?: GroupsTab }) {
+  const [tab, setTab] = useState<GroupsTab>(initial ?? 'gruppen');
   return (
     <div className="page">
       <div className="page__head">

@@ -3,6 +3,7 @@ import { Plus, Trash2 } from 'lucide-react';
 import { useStore, uid } from '../../store/store';
 import type { Room } from '../../domain/types';
 import { ConfirmDialog, NumberInput, TextInput } from '../common';
+import { CalcTh, InputGuide } from '../kinds';
 
 export function RoomsPage() {
   const rooms = useStore((s) => s.data.rooms);
@@ -21,9 +22,12 @@ export function RoomsPage() {
   return (
     <div className="stack stack--lg">
       <div className="row row--between">
-        <p className="muted small" style={{ maxWidth: '70ch' }}>
-          Räume werden nach Typ kategorisiert; Fächer dürfen nur in passenden Räumen stattfinden. Eine teilbare Dreifach-Sporthalle erhält „gleichzeitig nutzbar = 3“ (Ausnahme von HC-03). Der Standort dient der Orientierung beim Raumwechsel.
-        </p>
+        <InputGuide
+          items={{
+            input: 'Name, Typ und Plätze jedes Raums. Eine teilbare Dreifach-Sporthalle bekommt „gleichzeitig nutzbar = 3“. Der Standort ist freiwillig.',
+            calc: 'Welche Klasse hier ihren Stammraum hat (gewählt unter „Klassen“). Die Raumverteilung im Plan übernimmt der Solver.',
+          }}
+        />
         <button className="btn btn--primary" onClick={add}>
           <Plus /> Raum
         </button>
@@ -37,7 +41,7 @@ export function RoomsPage() {
               <th className="num">Plätze</th>
               <th className="num">Gleichzeitig nutzbar</th>
               <th>Standort / Gebäude</th>
-              <th>Stammraum von</th>
+              <CalcTh>Stammraum von</CalcTh>
               <th></th>
             </tr>
           </thead>
@@ -65,7 +69,7 @@ export function RoomsPage() {
                 <td>
                   <TextInput value={r.building ?? ''} placeholder="–" onCommit={(v) => set(r, { building: v || undefined })} />
                 </td>
-                <td className="small muted">{classes.filter((c) => c.roomId === r.id).map((c) => c.name).join(', ') || '–'}</td>
+                <td className="small calc">{classes.filter((c) => c.roomId === r.id).map((c) => c.name).join(', ') || '–'}</td>
                 <td>
                   <button className="btn btn--ghost btn--icon btn--sm" onClick={() => setDel(r)} aria-label="Löschen">
                     <Trash2 />
