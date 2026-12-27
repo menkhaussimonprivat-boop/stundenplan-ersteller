@@ -3,7 +3,7 @@ import { Lock, Unlock, Trash2, MoveRight, Flame } from 'lucide-react';
 import type { PlanModel } from '../../domain/model';
 import { fmtSlot, unitLabel } from '../../domain/model';
 import { slotKey, type ID, type Placement } from '../../domain/types';
-import { buildOccupancy, evaluateAllSlots, evaluateSlot, remainingUnitsByClass, type PlacementMap, type PlanReport } from '../../domain/validate';
+import { buildOccupancy, evaluateAllSlots, evaluateSlot, remainingUnitsByClass, roomBlocked, type PlacementMap, type PlanReport } from '../../domain/validate';
 import { useStore } from '../../store/store';
 import { Grid } from './Grid';
 import { buildCells } from './cells';
@@ -141,10 +141,11 @@ export function Inspector({ model, placements, pmap, report, selectedUnitId, onS
                       let used = 0;
                       for (let i = 0; i < unit.length; i++) used = Math.max(used, occ.roomSlots.get(r.id)?.get(slotKey(pl.day, pl.period + i)) ?? 0);
                       const free = used < r.parallelCapacity;
+                      const blocked = roomBlocked(r, Array.from({ length: unit.length }, (_, i) => slotKey(pl.day, pl.period + i)));
                       const tooSmall = size > 0 && r.capacity < size;
                       return (
                         <option key={r.id} value={r.id}>
-                          {r.name} ({r.capacity}) {free ? '' : '· belegt'} {tooSmall ? '· zu klein' : ''}
+                          {r.name} ({r.capacity}) {blocked ? '· gesperrt' : free ? '' : '· belegt'} {tooSmall ? '· zu klein' : ''}
                         </option>
                       );
                     })}

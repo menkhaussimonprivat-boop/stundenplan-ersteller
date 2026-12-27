@@ -3,7 +3,7 @@
 // vom Ringtausch-Assistenten und von der Plan-Prüfung genutzt.
 // Der Solver hat eine eigene, inkrementelle Implementierung derselben Regeln.
 
-import type { ID, Placement } from './types';
+import type { ID, Placement, Room } from './types';
 import { DAY_NAMES, slotKey } from './types';
 import type { PlanModel } from './model';
 import { fmtSlot, isPartTime, isStrict, unitLabel } from './model';
@@ -105,6 +105,9 @@ export interface EvaluateOptions {
   occupancy?: Occupancy;
 }
 
+/** Ist der Raum in mindestens einem der Slots gesperrt (z. B. von einer anderen Schule belegt)? */
+export const roomBlocked = (room: Room, keys: string[]): boolean => keys.some((k) => room.availability?.[k] === 'blocked');
+
 /** Räume für alle Gruppen einer Einheit in einem Slot finden. */
 export function assignRooms(
   model: PlanModel,
@@ -113,16 +116,16 @@ export function assignRooms(
   day: number,
   period: number,
   preferRooms?: Record<ID, ID>,
-): { rooms: Record<ID, ID>; missing: { groupId: ID; reason: string }[] } {
+): { rooms: Record<ID, ID>; missing: { groupId: ID; rule: string; reason: string }[] } {
   const rooms: Record<ID, ID> = {};
-  const missing: { groupId: ID; reason: string }[] = [];
+  const missing: { groupId: ID; rule: string; reason: string }[] = [];
   const local = new Map<string, number>(); // roomId|slot → zusätzlich belegt
   const keys: string[] = [];
   for (let i = 0; i < unit.length; i++) keys.push(slotKey(day, period + i));
 
   const isFree = (roomId: ID) => {
     const room = model.roomById.get(roomId);
-    if (!room) return false;
+    if (!room || roomBlocked(room, keys)) return false;
     const m = occ.roomSlots.get(roomId);
     for (const k of keys) {
       const used = (m?.get(k) ?? 0) + (local.get(`${roomId}|${k}`) ?? 0);
@@ -162,14 +165,18 @@ export function assignRooms(
       rooms[gid] = '';
       const typeLabel = model.data.roomTypes.find((t) => t.id === type)?.label ?? type;
       const anyOfType = model.data.rooms.some((r) => r.type === type);
-      const anyBigEnough = model.data.rooms.some((r) => r.type === type && (size === 0 || r.capacity >= size));
+      const bigEnough = model.data.rooms.filter((r) => fits(r.id));
+      const allBlocked = bigEnough.length > 0 && bigEnough.every((r) => roomBlocked(r, keys));
       missing.push({
         groupId: gid,
+        rule: allBlocked ? 'HC-08' : 'HC-03',
         reason: !anyOfType
           ? `Kein Raum vom Typ „${typeLabel}“ angelegt (${group.name})`
-          : !anyBigEnough
+          : !bigEnough.length
             ? `Kein Raum vom Typ „${typeLabel}“ mit ≥ ${size} Plätzen (${group.name})`
-            : `Kein freier Raum vom Typ „${typeLabel}“ für ${group.name}`,
+            : allBlocked
+              ? `${bigEnough.map((r) => r.name).join(', ')} ${fmtSlot(day, period, unit.length)} gesperrt (${group.name})`
+              : `Kein freier Raum vom Typ „${typeLabel}“ für ${group.name}`,
       });
     }
   }
@@ -303,9 +310,9 @@ export function evaluateSlot(
     reasons.push({ level: 'soft', rule: 'SC-03', text: `Klasse ${cls?.name} hätte ${load} Stunden am ${dayName}` });
   }
 
-  // --- Räume: HC-03 / HC-04
+  // --- Räume: HC-03 / HC-04 / HC-08
   const { rooms, missing } = assignRooms(model, occ, unit, day, period, opts.preferRooms);
-  for (const m of missing) reasons.push({ level: 'hard', rule: 'HC-03', text: m.reason });
+  for (const m of missing) reasons.push({ level: 'hard', rule: m.rule, text: m.reason });
 
   // --- Fach-bezogen: SC-02, SC-04, Doppelstunde über Mittag
   for (const gid of unit.groupIds) {
@@ -371,6 +378,7 @@ const RULE_NAMES: Record<string, string> = {
   'HC-05': 'Lehrer-Sperrzeit',
   'HC-06': 'Schienen-Synchronität',
   'HC-07': 'Hohlstunde Unter-/Mittelstufe',
+  'HC-08': 'Raum-Sperrzeit',
   'SC-01': 'Lehrer-Springstunde',
   'SC-02': 'Fach mehrfach am Tag',
   'SC-03': 'Tageshöchstlast',
@@ -469,14 +477,15 @@ export function validatePlan(model: PlanModel, placementsIn: Placement[] | Place
     const m = occ.roomSlots.get(r.id);
     if (!m) continue;
     for (const [k, cnt] of m) {
-      if (cnt > r.parallelCapacity) {
-        const [d, p] = k.split('-').map(Number);
-        const uids = (occ.slotUnits.get(k) ?? []).filter((u) => {
-          const pl = placements.get(u);
-          return pl && Object.values(pl.rooms).includes(r.id);
-        });
-        push({ level: 'hard', rule: 'HC-03', text: `Raum ${r.name} ${fmtSlot(d, p)}: ${cnt} Gruppen gleichzeitig`, unitIds: uids, day: d, period: p, roomId: r.id });
-      }
+      const blocked = roomBlocked(r, [k]);
+      if (cnt <= r.parallelCapacity && !blocked) continue;
+      const [d, p] = k.split('-').map(Number);
+      const uids = (occ.slotUnits.get(k) ?? []).filter((u) => {
+        const pl = placements.get(u);
+        return pl && Object.values(pl.rooms).includes(r.id);
+      });
+      if (cnt > r.parallelCapacity) push({ level: 'hard', rule: 'HC-03', text: `Raum ${r.name} ${fmtSlot(d, p)}: ${cnt} Gruppen gleichzeitig`, unitIds: uids, day: d, period: p, roomId: r.id });
+      if (blocked) push({ level: 'hard', rule: 'HC-08', text: `Raum ${r.name} ist ${fmtSlot(d, p)} gesperrt`, unitIds: uids, day: d, period: p, roomId: r.id });
     }
   }
 

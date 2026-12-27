@@ -70,6 +70,8 @@ export interface Room {
   building?: string;
   /** Wie viele Lerngruppen gleichzeitig (Dreifach-Sporthalle = 3) */
   parallelCapacity: number;
+  /** Gesperrte Slots, z. B. wenn eine andere Schule die Halle nutzt. Schlüssel "day-period"; fehlende Slots sind verfügbar */
+  availability?: Record<string, 'blocked'>;
 }
 
 export interface BaseClass {

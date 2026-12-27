@@ -4,10 +4,10 @@ import { useStore, selectLivePlacements, type Role } from '../../store/store';
 import { useModel } from '../hooks';
 import { buildCells } from '../board/cells';
 import { Grid } from '../board/Grid';
-import { buildOccupancy, toPlacementMap } from '../../domain/validate';
+import { buildOccupancy, roomBlocked, toPlacementMap } from '../../domain/validate';
 import { buildIcs } from '../../domain/exports';
 import { DAY_NAMES, slotKey } from '../../domain/types';
-import { AvailabilityMatrix } from '../master/TeachersPage';
+import { AvailabilityMatrix, TEACHER_STATES } from '../master/TeachersPage';
 import { EmptyState, Field, Pill, classSort, downloadText, useToast } from '../common';
 
 /** Rollenansichten (RBAC-Konzept): Lehrkraft und Schüler sehen nur den freigegebenen Live-Plan. */
@@ -34,7 +34,7 @@ export function RoleHome({ role }: { role: Exclude<Role, { kind: 'admin' }> }) {
   const freeRooms = useMemo(() => {
     const occ = buildOccupancy(model, toPlacementMap(placements));
     const key = slotKey(freeDay, freePeriod);
-    return data.rooms.filter((r) => (occ.roomSlots.get(r.id)?.get(key) ?? 0) < r.parallelCapacity).sort((a, b) => a.type.localeCompare(b.type) || a.name.localeCompare(b.name, 'de', { numeric: true }));
+    return data.rooms.filter((r) => !roomBlocked(r, [key]) && (occ.roomSlots.get(r.id)?.get(key) ?? 0) < r.parallelCapacity).sort((a, b) => a.type.localeCompare(b.type) || a.name.localeCompare(b.name, 'de', { numeric: true }));
   }, [model, placements, data.rooms, freeDay, freePeriod]);
 
   const name = teacher?.name ?? (student ? `${student.firstName} ${student.lastName}` : '');
@@ -152,7 +152,7 @@ export function RoleHome({ role }: { role: Exclude<Role, { kind: 'admin' }> }) {
             <p className="small muted" style={{ maxWidth: '70ch' }}>
               „Gesperrt“ wird als harte Regel behandelt (z. B. Abordnung, Teilzeit-Tag) und sollte mit der Schulleitung abgestimmt sein. „Wunschfrei“ berücksichtigt der Solver als weiches Kriterium, wenn es der Plan zulässt.
             </p>
-            <AvailabilityMatrix grid={data.grid} value={teacher.availability} onChange={(v) => { upsert('teachers', { ...teacher, availability: v }); }} />
+            <AvailabilityMatrix states={TEACHER_STATES} grid={data.grid} value={teacher.availability} onChange={(v) => { upsert('teachers', { ...teacher, availability: v }); }} />
             <Field label="Hinweis an die Planung (z. B. Raumwunsch)">
               <input className="input" defaultValue={teacher.note ?? ''} onBlur={(e) => { if (e.target.value !== (teacher.note ?? '')) { upsert('teachers', { ...teacher, note: e.target.value }); toast('Gespeichert.', 'ok'); } }} />
             </Field>

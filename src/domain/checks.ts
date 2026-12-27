@@ -2,12 +2,12 @@
 // Stundentafel-Abgleich (FR-A4), Schienen-Vollständigkeit (FR-B4),
 // Lehrer-Deputat & Lehrbefähigung, Gruppen ohne Lehrkraft/Mitglieder.
 
-import type { BaseClass, Curriculum, ID, SchoolData, Student, TeachingGroup } from './types';
+import type { BaseClass, Curriculum, ID, Room, SchoolData, Student, TeachingGroup } from './types';
 import type { PlanModel } from './model';
 import { teacherAssignedHours } from './model';
 import { isSummary, laneKey, restCount, staleCounts } from './headcount';
 import { classTracks, curriculumOf, gradeTracks, groupHasTrack, hoursFor, isMixed, planCourses, studentTrack, trackMissing, tracksWithout } from './tracks';
-import { TRACK_KEY } from './types';
+import { TRACK_KEY, slotKey } from './types';
 
 export interface CurriculumLine {
   /** Fach oder – bei Alternativfächern – die Familie (z. B. "Religion / Ethik") */
@@ -175,6 +175,9 @@ export interface DataIssue {
   refId?: ID;
 }
 
+/** Gesperrte Stunden eines Raums im aktuellen Zeitraster */
+export const blockedSlots = (model: PlanModel, room: Room): number => model.slots.filter((s) => room.availability?.[slotKey(s.day, s.period)] === 'blocked').length;
+
 export function dataIssues(model: PlanModel): DataIssue[] {
   const issues: DataIssue[] = [];
   const d = model.data;
@@ -226,6 +229,14 @@ export function dataIssues(model: PlanModel): DataIssue[] {
     if (g.weeklyHours <= 0) issues.push({ level: 'warning', area: 'Lerngruppe', text: `${g.name}: 0 Wochenstunden`, refId: g.id });
     const s = model.subjectById.get(g.subjectId);
     if (s && !d.rooms.some((r) => r.type === s.roomType)) issues.push({ level: 'error', area: 'Raum', text: `${g.name}: kein Raum vom Typ „${d.roomTypes.find((t) => t.id === s.roomType)?.label ?? s.roomType}“ vorhanden`, refId: g.id });
+  }
+  // Raumtypen mit Sperrzeiten: reicht die verbleibende Zeit für alle Stunden?
+  for (const type of d.roomTypes) {
+    const rooms = d.rooms.filter((r) => r.type === type.id);
+    if (!rooms.some((r) => blockedSlots(model, r))) continue;
+    const available = rooms.reduce((n, r) => n + (model.slots.length - blockedSlots(model, r)) * r.parallelCapacity, 0);
+    const needed = d.groups.reduce((n, g) => n + ((model.subjectById.get(g.subjectId)?.roomType ?? 'standard') === type.id ? g.weeklyHours : 0), 0);
+    if (needed > available) issues.push({ level: 'error', area: 'Raum', text: `${type.label}: ${needed} h gebraucht, nach Abzug der Sperrzeiten nur ${available} h verfügbar`, refId: rooms[0].id });
   }
   return issues;
 }

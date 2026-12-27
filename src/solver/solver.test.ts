@@ -41,6 +41,26 @@ describe('Solver', () => {
     expect(placed.pinned).toBe(true);
   }, 30000);
 
+  it('plant um gesperrte Hallenzeiten herum, auch bei vorhandenem Plan', async () => {
+    const data = createDemoSchool();
+    const before = await solve(data, [], { timeLimitMs: 3000, mode: 'rebuild', seed: 3 });
+    // Montag und Dienstagvormittag nutzt eine andere Schule alle Hallen
+    for (const r of data.rooms) {
+      if (r.type !== 'sport') continue;
+      r.availability = {};
+      for (const p of data.grid.periods) r.availability[`0-${p.index}`] = 'blocked';
+      for (let p = 1; p <= 4; p++) r.availability[`1-${p}`] = 'blocked';
+    }
+    const model = buildModel(data);
+    expect(validatePlan(model, before.placements).byRule['HC-08']).toBeGreaterThan(0);
+    for (const mode of ['rebuild', 'keep'] as const) {
+      const result = await solve(data, before.placements, { timeLimitMs: 8000, mode, seed: 3 });
+      const report = validatePlan(model, result.placements);
+      expect(report.hard).toBe(0);
+      expect(report.unplaced).toBe(0);
+    }
+  }, 40000);
+
   it('legt bei unerfüllbaren Sperren die Einheit ins Backlog statt sie zu erzwingen', async () => {
     const data = createDemoSchool();
     const group = data.groups.find((g) => g.id === 'grp-c-5a-ma')!;

@@ -1,6 +1,6 @@
 // Solver-Engine (Modul D): Konstruktionsheuristik + Late-Acceptance-Hill-Climbing
 // mit inkrementellem Scoring. Läuft im Web Worker (siehe worker.ts) und blockiert
-// den Haupt-Thread nicht. Harte Regeln HC-01…HC-07, weiche Regeln SC-01…SC-05
+// den Haupt-Thread nicht. Harte Regeln HC-01…HC-08, weiche Regeln SC-01…SC-05
 // plus Wunschfrei/Doppelstunde-über-Mittag entsprechen domain/validate.ts.
 
 import type { ID, Placement, SchoolData, SoftWeights } from '../domain/types';
@@ -101,7 +101,14 @@ export async function solve(data: SchoolData, existing: Placement[], options: So
   const R = rooms.length;
   const rIdx = new Map(rooms.map((r, i) => [r.id, i]));
   const rCap = new Int16Array(R);
-  rooms.forEach((r, i) => (rCap[i] = Math.max(1, r.parallelCapacity)));
+  const rBlocked = new Uint8Array(R * S);
+  rooms.forEach((r, i) => {
+    rCap[i] = Math.max(1, r.parallelCapacity);
+    for (const [k, v] of Object.entries(r.availability ?? {})) {
+      const [d, p] = k.split('-').map(Number);
+      if (v === 'blocked' && dayIdx.has(d) && p >= 1 && p <= P) rBlocked[i * S + slotIdx(d, p)] = 1;
+    }
+  });
 
   const groups = data.groups;
   const G = groups.length;
@@ -141,7 +148,7 @@ export async function solve(data: SchoolData, existing: Placement[], options: So
   const uPinned = new Uint8Array(U);
   const uStart = new Int32Array(U).fill(-1);
   const uGroupOffset = new Int32Array(U);
-  const uSlots: number[][] = []; // zulässige Startslots ohne Lehrer-Sperre
+  const uSlots: number[][] = []; // zulässige Startslots ohne Lehrer-Sperre und mit mindestens einem nicht gesperrten Raum je Gruppe
   let totalGroupSlots = 0;
   units.forEach((u, i) => {
     uLen[i] = u.length;
@@ -154,6 +161,10 @@ export async function solve(data: SchoolData, existing: Placement[], options: So
   });
   const uRooms = new Int32Array(totalGroupSlots).fill(-1);
   const uPreferRooms = new Int32Array(totalGroupSlots).fill(-1);
+  const roomOpen = (r: number, s: number, len: number) => {
+    for (let i = 0; i < len; i++) if (rBlocked[r * S + s + i]) return false;
+    return true;
+  };
   for (let u = 0; u < U; u++) {
     const list: number[] = [];
     for (let s = 0; s < S; s++) {
@@ -163,6 +174,8 @@ export async function solve(data: SchoolData, existing: Placement[], options: So
         for (let i = 0; i < uLen[u] && ok; i++) if (tBlocked[t * S + s + i]) ok = false;
         if (!ok) break;
       }
+      // Gruppen ganz ohne passenden Raum schränken die Slots nicht ein
+      if (ok) ok = uGroups[u].every((g) => !gRoomCands[g].length || gRoomCands[g].some((r) => roomOpen(r, s, uLen[u])));
       if (ok) list.push(s);
     }
     uSlots.push(list);
@@ -264,7 +277,7 @@ export async function solve(data: SchoolData, existing: Placement[], options: So
   }
   function recRoomSlot(r: number, s: number) {
     const i = r * S + s;
-    const hard = Math.max(0, rOcc[i] - rCap[r]);
+    const hard = Math.max(0, rOcc[i] - rCap[r]) + (rBlocked[i] && rOcc[i] > 0 ? 1 : 0);
     hardClash += hard - rSlotHard[i];
     rSlotHard[i] = hard;
   }
@@ -294,7 +307,7 @@ export async function solve(data: SchoolData, existing: Placement[], options: So
   }
 
   function roomFree(r: number, s: number, len: number): boolean {
-    for (let i = 0; i < len; i++) if (rOcc[r * S + s + i] >= rCap[r]) return false;
+    for (let i = 0; i < len; i++) if (rBlocked[r * S + s + i] || rOcc[r * S + s + i] >= rCap[r]) return false;
     return true;
   }
   function chooseRoom(g: number, s: number, len: number, prefer: number): number {
@@ -381,12 +394,12 @@ export async function solve(data: SchoolData, existing: Placement[], options: So
       uPinned[u] = 1;
       fixed.add(u);
       start.set(u, { s, rooms: rs });
-    } else if (options.mode === 'keep') start.set(u, { s, rooms: rs });
+    } else if (options.mode === 'keep' && uSlots[u].includes(s)) start.set(u, { s, rooms: rs }); // inzwischen gesperrte Slots neu planen
   }
   for (const [u, st] of start) {
-    // vorhandene Räume übernehmen, falls gültig, sonst neu wählen
+    // vorhandene Räume übernehmen, falls gültig, sonst neu wählen (fixierte Stunden behalten auch einen gesperrten Raum)
     const unit = units[u];
-    const valid = st.rooms.every((r, k) => r >= 0 && gRoomCands[uGroups[u][k]]?.includes(r)) && unit.groupIds.length === st.rooms.length;
+    const valid = st.rooms.every((r, k) => r >= 0 && gRoomCands[uGroups[u][k]]?.includes(r) && (uPinned[u] || roomOpen(r, st.s, uLen[u]))) && unit.groupIds.length === st.rooms.length;
     place(u, st.s, valid ? st.rooms : undefined);
   }
 

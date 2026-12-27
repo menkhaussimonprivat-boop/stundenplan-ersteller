@@ -1,11 +1,18 @@
-import { useState } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { Fragment, useState } from 'react';
+import { ChevronDown, ChevronRight, Plus, Trash2 } from 'lucide-react';
 import { useStore, uid } from '../../store/store';
 import type { Room } from '../../domain/types';
 import { ConfirmDialog, NumberInput, TextInput } from '../common';
 import { CalcTh, InputGuide } from '../kinds';
+import { blockedSlots } from '../../domain/checks';
+import { useModel } from '../hooks';
+import { AvailabilityMatrix } from './TeachersPage';
+
+const ROOM_STATES = ['blocked'] as const;
 
 export function RoomsPage() {
+  const model = useModel();
+  const grid = useStore((s) => s.data.grid);
   const rooms = useStore((s) => s.data.rooms);
   const roomTypes = useStore((s) => s.data.roomTypes);
   const classes = useStore((s) => s.data.classes);
@@ -13,6 +20,7 @@ export function RoomsPage() {
   const remove = useStore((s) => s.remove);
   const patch = useStore((s) => s.patch);
   const [del, setDel] = useState<Room | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
   const [newType, setNewType] = useState('');
 
   const set = (r: Room, p: Partial<Room>) => upsert('rooms', { ...r, ...p });
@@ -24,7 +32,7 @@ export function RoomsPage() {
       <div className="row row--between">
         <InputGuide
           items={{
-            input: 'Name, Typ und Plätze jedes Raums. Eine teilbare Dreifach-Sporthalle bekommt „gleichzeitig nutzbar = 3“. Der Standort ist freiwillig.',
+            input: 'Name, Typ und Plätze jedes Raums. Eine teilbare Dreifach-Sporthalle bekommt „gleichzeitig nutzbar = 3“. Der Standort ist freiwillig. Alle Räume sind immer verfügbar, bis du unter „Verfügbarkeit“ Stunden sperrst, z. B. wenn eine andere Schule die Sporthalle nutzt.',
             calc: 'Welche Klasse hier ihren Stammraum hat (gewählt unter „Klassen“). Die Raumverteilung im Plan übernimmt der Solver.',
           }}
         />
@@ -41,42 +49,63 @@ export function RoomsPage() {
               <th className="num">Plätze</th>
               <th className="num">Gleichzeitig nutzbar</th>
               <th>Standort / Gebäude</th>
+              <th>Verfügbarkeit</th>
               <CalcTh>Stammraum von</CalcTh>
               <th></th>
             </tr>
           </thead>
           <tbody>
-            {sorted.map((r) => (
-              <tr key={r.id}>
-                <td>
-                  <TextInput value={r.name} onCommit={(v) => set(r, { name: v })} style={{ width: 130 }} />
-                </td>
-                <td>
-                  <select className="select" value={r.type} onChange={(e) => set(r, { type: e.target.value })}>
-                    {roomTypes.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.label}
-                      </option>
-                    ))}
-                  </select>
-                </td>
-                <td className="num">
-                  <NumberInput value={r.capacity} min={1} max={500} onCommit={(v) => set(r, { capacity: v })} style={{ width: 70 }} />
-                </td>
-                <td className="num">
-                  <NumberInput value={r.parallelCapacity} min={1} max={6} onCommit={(v) => set(r, { parallelCapacity: v })} style={{ width: 60 }} />
-                </td>
-                <td>
-                  <TextInput value={r.building ?? ''} placeholder="–" onCommit={(v) => set(r, { building: v || undefined })} />
-                </td>
-                <td className="small calc">{classes.filter((c) => c.roomId === r.id).map((c) => c.name).join(', ') || '–'}</td>
-                <td>
-                  <button className="btn btn--ghost btn--icon btn--sm" onClick={() => setDel(r)} aria-label="Löschen">
-                    <Trash2 />
-                  </button>
-                </td>
-              </tr>
-            ))}
+            {sorted.map((r) => {
+              const isOpen = open === r.id;
+              const blocked = blockedSlots(model, r);
+              return (
+                <Fragment key={r.id}>
+                  <tr>
+                    <td>
+                      <TextInput value={r.name} onCommit={(v) => set(r, { name: v })} style={{ width: 130 }} />
+                    </td>
+                    <td>
+                      <select className="select" value={r.type} onChange={(e) => set(r, { type: e.target.value })}>
+                        {roomTypes.map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.label}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                    <td className="num">
+                      <NumberInput value={r.capacity} min={1} max={500} onCommit={(v) => set(r, { capacity: v })} style={{ width: 70 }} />
+                    </td>
+                    <td className="num">
+                      <NumberInput value={r.parallelCapacity} min={1} max={6} onCommit={(v) => set(r, { parallelCapacity: v })} style={{ width: 60 }} />
+                    </td>
+                    <td>
+                      <TextInput value={r.building ?? ''} placeholder="–" onCommit={(v) => set(r, { building: v || undefined })} />
+                    </td>
+                    <td>
+                      <button className="btn btn--ghost btn--sm nowrap" onClick={() => setOpen(isOpen ? null : r.id)} aria-expanded={isOpen} title="Stunden sperren oder freigeben">
+                        {isOpen ? <ChevronDown /> : <ChevronRight />}
+                        {blocked ? <span style={{ color: 'var(--bad)' }}>{blocked} Std. gesperrt</span> : 'immer'}
+                      </button>
+                    </td>
+                    <td className="small calc">{classes.filter((c) => c.roomId === r.id).map((c) => c.name).join(', ') || '–'}</td>
+                    <td>
+                      <button className="btn btn--ghost btn--icon btn--sm" onClick={() => setDel(r)} aria-label="Löschen">
+                        <Trash2 />
+                      </button>
+                    </td>
+                  </tr>
+                  {isOpen && (
+                    <tr>
+                      <td colSpan={8} style={{ background: 'var(--surface-2)' }}>
+                        <div className="aside__title">Wochen-Matrix: Wann ist {r.name} nicht verfügbar?</div>
+                        <AvailabilityMatrix states={ROOM_STATES} grid={grid} value={r.availability ?? {}} onChange={(v) => set(r, { availability: v })} />
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              );
+            })}
           </tbody>
         </table>
       </div>

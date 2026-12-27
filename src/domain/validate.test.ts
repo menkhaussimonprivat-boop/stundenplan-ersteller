@@ -80,6 +80,33 @@ describe('Regelwerk', () => {
     if (orig) t.availability[key] = orig;
     else delete t.availability[key];
   });
+  it('beachtet Raum-Sperrzeiten (HC-08), ohne Eintrag ist jeder Raum verfügbar', () => {
+    const d = createDemoSchool();
+    const m = buildModel(d);
+    const sport = m.units.find((u) => u.groupIds[0] === 'grp-c-5a-sp' && u.length === 2)!;
+    const halls = d.rooms.filter((r) => r.type === 'sport');
+    expect(halls.length).toBeGreaterThan(1);
+    const first = evaluateSlot(m, new Map(), sport, 0, 1).rooms['grp-c-5a-sp'];
+    // eine Halle in der 2. Stunde gesperrt: die Doppelstunde weicht in eine andere aus
+    m.roomById.get(first)!.availability = { '0-2': 'blocked' };
+    const other = evaluateSlot(m, new Map(), sport, 0, 1);
+    expect(other.level).not.toBe('hard');
+    expect(other.rooms['grp-c-5a-sp']).not.toBe(first);
+    // alle Hallen gesperrt
+    for (const r of halls) r.availability = { '0-2': 'blocked' };
+    const ev = evaluateSlot(m, new Map(), sport, 0, 1);
+    expect(ev.reasons.some((r) => r.rule === 'HC-08' && r.level === 'hard')).toBe(true);
+    expect(suggestSwaps(m, new Map(), sport.id, { day: 0, period: 1 }).note).toContain('gesperrt');
+    expect(evaluateSlot(m, new Map(), sport, 0, 3).level).not.toBe('hard');
+    // bereits platzierte Stunde wird in der Prüfung gemeldet
+    const report = validatePlan(m, [{ unitId: sport.id, day: 0, period: 1, rooms: { 'grp-c-5a-sp': first } }]);
+    expect(report.byRule['HC-08']).toBe(1);
+  });
+  it('meldet, wenn die Sperrzeiten zu wenig Hallenzeit übrig lassen', () => {
+    const d = createDemoSchool();
+    for (const r of d.rooms) if (r.type === 'sport') for (const day of d.grid.days) for (const p of d.grid.periods) if (day > 0 || p.index > 2) (r.availability ??= {})[`${day}-${p.index}`] = 'blocked';
+    expect(dataIssues(buildModel(d)).some((i) => i.area === 'Raum' && i.text.includes('Sperrzeiten'))).toBe(true);
+  });
   it('erkennt Hohlstunden (HC-07) bei vollständiger Klasse als hart', () => {
     const mathe = model.units.find((u) => u.groupIds[0] === 'grp-c-5a-ma')!;
     const deutsch = model.units.find((u) => u.groupIds[0] === 'grp-c-5a-de')!;

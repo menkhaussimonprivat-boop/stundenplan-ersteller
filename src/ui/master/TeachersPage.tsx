@@ -8,9 +8,12 @@ import { ConfirmDialog, NumberInput, Pill, TextInput, downloadText, readFileText
 import { teachersFromCsv, teachersToCsv } from '../../domain/exports';
 import { CalcTh, InputGuide } from '../kinds';
 
-const CYCLE: (AvailabilityState | undefined)[] = [undefined, 'preferred_free', 'blocked'];
 
-export function AvailabilityMatrix({ grid, value, onChange, readOnly }: { grid: TimeGrid; value: Record<string, AvailabilityState>; onChange?: (v: Record<string, AvailabilityState>) => void; readOnly?: boolean }) {
+export const TEACHER_STATES = ['preferred_free', 'blocked'] as const;
+
+/** Wochen-Matrix zum Anklicken. `states` sind die wählbaren Zustände neben „verfügbar“, Räume kennen nur „gesperrt“. */
+export function AvailabilityMatrix<S extends AvailabilityState>({ grid, value, onChange, readOnly, states }: { grid: TimeGrid; value: Record<string, S>; onChange?: (v: Record<string, S>) => void; readOnly?: boolean; states: readonly (S | 'blocked')[] }) {
+  const CYCLE = [undefined, ...states] as (S | undefined)[];
   const cycle = (key: string) => {
     if (readOnly || !onChange) return;
     const cur = value[key];
@@ -20,7 +23,7 @@ export function AvailabilityMatrix({ grid, value, onChange, readOnly }: { grid: 
     else delete v[key];
     onChange(v);
   };
-  const setDay = (d: number, state: AvailabilityState | undefined) => {
+  const setDay = (d: number, state: S | undefined) => {
     if (readOnly || !onChange) return;
     const v = { ...value };
     for (const p of grid.periods) {
@@ -35,7 +38,7 @@ export function AvailabilityMatrix({ grid, value, onChange, readOnly }: { grid: 
       <div className="avail" style={{ '--days': grid.days.length } as React.CSSProperties}>
         <div />
         {grid.days.map((d) => (
-          <button key={d} className="avail__head btn btn--ghost btn--sm" style={{ padding: 0 }} title="Klick: ganzen Tag sperren / freigeben" onClick={() => setDay(d, grid.periods.every((p) => value[slotKey(d, p.index)] === 'blocked') ? undefined : 'blocked')} disabled={readOnly}>
+          <button key={d} className="avail__head btn btn--ghost btn--sm" style={{ padding: 0 }} title="Klick: ganzen Tag sperren / freigeben" onClick={() => setDay(d, grid.periods.every((p) => value[slotKey(d, p.index)] === 'blocked') ? undefined : ('blocked' as S))} disabled={readOnly}>
             {DAY_SHORT[d]}
           </button>
         ))}
@@ -63,9 +66,11 @@ export function AvailabilityMatrix({ grid, value, onChange, readOnly }: { grid: 
         <span>
           <i style={{ background: 'var(--ok-soft)' }} /> verfügbar
         </span>
-        <span>
-          <i style={{ background: 'var(--warn-soft)', borderColor: 'var(--warn)' }} /> Wunschfrei (weich)
-        </span>
+        {(states as readonly AvailabilityState[]).includes('preferred_free') && (
+          <span>
+            <i style={{ background: 'var(--warn-soft)', borderColor: 'var(--warn)' }} /> Wunschfrei (weich)
+          </span>
+        )}
         <span>
           <i style={{ background: 'var(--bad-soft)', borderColor: 'var(--bad)' }} /> gesperrt (hart)
         </span>
@@ -216,7 +221,7 @@ export function TeachersPage() {
                         <div className="row" style={{ gap: 24, alignItems: 'flex-start' }}>
                           <div>
                             <div className="aside__title">Wochen-Matrix: Verfügbarkeit</div>
-                            <AvailabilityMatrix grid={grid} value={t.availability} onChange={(v) => set(t, { availability: v })} />
+                            <AvailabilityMatrix states={TEACHER_STATES} grid={grid} value={t.availability} onChange={(v) => set(t, { availability: v })} />
                           </div>
                           <div className="stack" style={{ flex: 1, minWidth: 220 }}>
                             <div className="aside__title">Notiz</div>

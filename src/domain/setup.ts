@@ -56,7 +56,7 @@ export function setupSteps(model: PlanModel, placedUnits: number): SetupStep[] {
   });
   steps.push({
     id: 'raeume', phase: 'input', title: 'Räume', target: { page: 'master', tab: 'raeume' },
-    input: 'Raumname, Typ (z. B. Klassenraum, Sporthalle) und Plätze.',
+    input: 'Raumname, Typ (z. B. Klassenraum, Sporthalle) und Plätze. Sperrzeiten nur, wenn ein Raum nicht immer frei ist, etwa eine geteilte Sporthalle.',
     output: 'Welche Gruppe in welchen Raum passt.',
     ...progress(d.rooms.length, d.rooms.length, 'noch keine Räume', count(d.rooms.length, 'Raum', 'Räume'), ''),
   });

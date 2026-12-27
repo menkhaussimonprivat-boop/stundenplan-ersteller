@@ -40,7 +40,7 @@ leeren Feldern.
 
 | Modul | Umsetzung |
 | --- | --- |
-| **A Stammdaten** | Zeitraster-Konfigurator (Tage, Stunden, Pausen, Nachmittag), Fächer mit Raumtyp/Doppelstunden/Hauptfach/Organisation, Lehrkräfte mit Deputat, Lehrbefähigung und Wochen-Matrix (verfügbar / Wunschfrei / gesperrt), Raum-Katalog mit Typen, Kapazität, Standort und teilbaren Hallen, Klassen mit Stammraum, Schüler mit Attributen und CSV-Import, Stundentafel je Jahrgang mit Soll/Ist-Abgleich |
+| **A Stammdaten** | Zeitraster-Konfigurator (Tage, Stunden, Pausen, Nachmittag), Fächer mit Raumtyp/Doppelstunden/Hauptfach/Organisation, Lehrkräfte mit Deputat, Lehrbefähigung und Wochen-Matrix (verfügbar / Wunschfrei / gesperrt), Raum-Katalog mit Typen, Kapazität, Standort, teilbaren Hallen und Sperrzeiten je Raum (z. B. mit anderen Schulen geteilte Sporthalle; ohne Eintrag immer verfügbar), Klassen mit Stammraum, Schüler mit Attributen und CSV-Import, Stundentafel je Jahrgang mit Soll/Ist-Abgleich |
 | **Schüler ohne Namen** | Je Klasse wählbar: Namensliste oder nur Zahlen (Schüler gesamt, davon weiblich, evangelisch, …). Beides ist mischbar, eine vorhandene Liste lässt sich in Zahlen umwandeln; die Namen werden dabei gelöscht |
 | **Zweige** | Je Jahrgang eigene Spalten in der Stundentafel (z. B. sprachlich, naturwissenschaftlich, Englisch als 1. oder 2. Fremdsprache); eingetragen werden nur Abweichungen. Jede Klasse bekommt einen Zweig oder ist gemischt, dann mit Schülerzahl je Zweig. Daraus entstehen die Kurse, in gemischten Klassen als Schiene |
 | **Wahlfächer** | Eigene Liste mit Wochenstunden, Jahrgängen, Teilnehmerzahl und Lehrkraft. Sie zählen nicht zum Soll und liegen nie gleichzeitig mit Pflichtunterricht der Teilnehmer |
@@ -59,7 +59,7 @@ unter *Einstellungen*) sind in `src/domain/validate.ts` (Board, Prüfung, Tausch
 - HC-01 Lehrer-Doppelbelegung · HC-02 Schüler-Doppelbelegung über Klasse und Kurse ·
   HC-03 Raum-Doppelbelegung (Ausnahme teilbare Hallen) · HC-04 Raumtyp und Kapazität ·
   HC-05 Lehrer-Sperrzeiten · HC-06 Schienen-Synchronität · HC-07 keine Hohlstunden in
-  Unter-/Mittelstufe
+  Unter-/Mittelstufe · HC-08 Raum-Sperrzeiten
 - SC-01 Springstunden · SC-02 Fach mehrfach am Tag · SC-03 Tageshöchstlast · SC-04
   Hauptfächer vormittags · SC-05 freier Tag bei Teilzeit · Wunschfrei · Doppelstunde über
   der Mittagspause · SC-07 Hohlstunden in der Oberstufe und Wartezeit vor einem Wahlfach

@@ -92,6 +92,9 @@ export function suggestSwaps(
   if (direct.reasons.some((r) => r.rule === 'HC-05')) {
     return { suggestions: [], note: 'Eine Lehrkraft ist in diesem Slot gesperrt – kein Tausch möglich.' };
   }
+  if (direct.reasons.some((r) => r.rule === 'HC-08')) {
+    return { suggestions: [], note: 'Alle passenden Räume sind in diesem Slot gesperrt – kein Tausch möglich.' };
+  }
 
   const candidates: string[][] = [];
   const mm = [...mustMove];
@@ -132,7 +135,7 @@ export function suggestSwaps(
             if ((model.unitTeachers.get(uid) ?? []).some((t) => bT.has(t)) || (model.unitProfiles.get(uid) ?? []).some((p) => bP.has(p))) cs.add(uid);
           }
         }
-        if (cs.size !== 1 || evB.reasons.some((r) => r.rule === 'HC-05')) continue;
+        if (cs.size !== 1 || evB.reasons.some((r) => r.rule === 'HC-05' || r.rule === 'HC-08')) continue;
         const C = model.unitById.get([...cs][0])!;
         if (!unpinned(C.id) || C.id === unitId) continue;
         const withoutBC = new Map(withoutB);
